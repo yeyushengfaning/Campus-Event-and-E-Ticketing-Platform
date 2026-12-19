@@ -7,9 +7,9 @@
 | 层次 | 技术 |
 | --- | --- |
 | 后端 | Java 21、Spring Boot 4.2.1、Spring MVC、Spring Security + JWT + BCrypt、MyBatis-Plus 3.5.19、Bean Validation、Springdoc + Knife4j、ZXing、Spring AI 2.1.0（DeepSeek，SSE 流式 + Tool Calling） |
-| 数据 | MySQL 8.0（`schema.sql` + `data.sql` 启动初始化）、Redis 7（Lua 余量预扣、用户级分布式锁、余票缓存） |
+| 数据 | MySQL 8.0（`schema.sql` + `data.sql` 启动初始化）、Redis 7（Lua 余量预扣、用户级分布式锁、余票缓存；Redisson 4.9.0 核心库提供读缓存回源锁与布隆过滤器） |
 | 前端 | Vue 3 + TypeScript + Vite + Element Plus + Vue Router + Pinia + Axios + `@zxing/browser`（摄像头扫码） |
-| 测试 | JUnit 5、Spring Boot Test、MockMvc、Spring AI 测试桩；`vue-tsc` + `vite build` |
+| 测试 | JUnit 5、Spring Boot Test、MockMvc、Spring AI 测试桩、Mockito；`vue-tsc` + `vite build` |
 | 环境 | 根目录 `docker-compose.yml` 提供 MySQL 与 Redis 本地容器 |
 
 ## 核心能力
@@ -20,6 +20,7 @@
 - **运营管理员**：数据总览、活动审核（通过/驳回/下架）、创建后台账号、调整角色与禁用用户、核验员场次分配、场地管理、全平台名额审计。
 - **AI 智能体**：受控工具（`searchEvents` / `getEventDetails` / `checkTicketAvailability` / `getMyRegistrations` / `createRegistration`）全部绑定当前登录用户；`createRegistration` 仅生成待确认操作，用户显式确认后才真正报名；工具日志脱敏；未配置 `DEEPSEEK_API_KEY` 时降级为友好错误提示且不影响其余业务。
 - **一致性保障**：Redis Lua 预扣 + 用户级分布式锁 → 数据库事务内条件更新 `remaining_quota >= 1` 防超卖（`version` 版本号乐观锁用于调整总名额）+ 生成列唯一索引幂等兜底；失败路径直接删除余票缓存、以数据库真值重建；支付、确认操作、核验均幂等。
+- **读缓存与防护**：公开活动详情（整份 JSON，逻辑过期 20s + 物理 TTL 10min 抖动 + 负缓存 45s）与已发布分类/场地字典缓存，统一封装在 `cache` 包；读路径先查正缓存（命中只花 1 次 `GET`），未命中再查负缓存与布隆过滤器防穿透，配合互斥回源 + 逻辑过期异步重建防击穿、TTL 抖动防雪崩；写操作事务提交后失效相关缓存，Redis/Redisson 故障时全部降级直查数据库；报名/退票等余量变化以数据库与余票缓存为准，不失效详情展示缓存。
 
 ## 目录结构
 
@@ -29,12 +30,13 @@ Campus-Event-and-E-Ticketing-Platform/
 │   ├── controller/        # REST 接口（Auth / Event / Registration / Verifier / Organizer / Admin / Notification / Agent / File）
 │   ├── service/           # 业务规则、事务、并发名额与统计
 │   ├── agent/             # Spring AI 智能体、工具、待确认操作、日志
+│   ├── cache/             # 读缓存门面、缓存规则、布隆过滤器与预热（Redisson）
 │   ├── mapper/ entity/ dto/ security/ config/ common/ job/ util/
 │   └── ...
 ├── src/main/resources/
 │   ├── application.yaml
 │   └── db/schema.sql、db/data.sql
-├── src/test/java/...      # 56 个自动化测试（Service/并发、MockMvc、AI 工具与 SSE、降级）
+├── src/test/java/...      # 74 个自动化测试（Service/并发、MockMvc、AI 工具与 SSE、读缓存与降级）
 ├── frontend/              # Vue 3 + TypeScript 四角色前端
 │   └── src/views/{participant,organizer,verifier,admin}
 ├── docs/                  # 交付文档（Markdown）
@@ -93,7 +95,7 @@ npm run dev
 
 ```bash
 export JAVA_HOME=/d/java/jdk21 && export PATH="$JAVA_HOME/bin:$PATH"
-./mvnw -B test            # 56 个测试全部通过（使用独立测试库 campus_event_test）
+./mvnw -B test            # 74 个测试全部通过（使用独立测试库 campus_event_test）
 cd frontend && npx vue-tsc --noEmit && npm run build
 ```
 

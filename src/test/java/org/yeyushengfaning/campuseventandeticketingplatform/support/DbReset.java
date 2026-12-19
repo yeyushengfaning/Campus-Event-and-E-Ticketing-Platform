@@ -56,6 +56,11 @@ public class DbReset {
             if (keys != null && !keys.isEmpty()) {
                 redisTemplate.delete(keys);
             }
+            // Redisson 布隆过滤器的配置键形如 {campus:xxx}:config，不在 campus:* 通配内
+            Set<String> bloomConfigKeys = redisTemplate.keys("{campus:*}:config");
+            if (bloomConfigKeys != null && !bloomConfigKeys.isEmpty()) {
+                redisTemplate.delete(bloomConfigKeys);
+            }
         } catch (Exception ignored) {
             // Redis 清理失败不影响数据库断言
         }

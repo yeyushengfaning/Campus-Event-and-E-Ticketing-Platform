@@ -7,6 +7,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.yeyushengfaning.campuseventandeticketingplatform.agent.AgentPendingService;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheFacade;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheRules;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.EventBloomFilter;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.Enums;
 import org.yeyushengfaning.campuseventandeticketingplatform.config.AppProperties;
 import org.yeyushengfaning.campuseventandeticketingplatform.entity.Event;
@@ -51,6 +54,9 @@ public class ScheduledJobs {
     private final AgentPendingService agentPendingService;
     private final RedisQuotaSupport redisQuota;
     private final AppProperties appProperties;
+    private final EventBloomFilter eventBloomFilter;
+    private final CacheFacade cacheFacade;
+    private final CacheRules cacheRules;
 
     /**
      * 每 30 秒扫描超时未支付订单：取消订单、失效报名、回补名额并通知候补者。
@@ -130,6 +136,8 @@ public class ScheduledJobs {
                     event.setStatus(Enums.EventStatus.FINISHED.name());
                     event.setUpdatedAt(now);
                     eventMapper.updateById(event);
+                    cacheFacade.evict(cacheRules.eventDetail, event.getId());
+                    cacheFacade.evict(cacheRules.eventCategories, "all");
                 }
             }
         } catch (Exception e) {
@@ -149,6 +157,18 @@ public class ScheduledJobs {
             }
         } catch (Exception e) {
             log.warn("清理过期待确认操作失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 每日全量重建已发布活动布隆过滤器，清理已下架 / 已结束活动的残留标记。
+     */
+    @Scheduled(cron = "${app.cache.bloom-rebuild-cron:0 0 3 * * ?}")
+    public void rebuildEventBloom() {
+        try {
+            eventBloomFilter.rebuild();
+        } catch (Exception e) {
+            log.warn("重建活动布隆过滤器失败: {}", e.getMessage());
         }
     }
 

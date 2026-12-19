@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheFacade;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheRules;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.BizException;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.Enums;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.ErrorCode;
@@ -54,6 +56,8 @@ public class EventService {
     private final OrganizerProfileMapper organizerProfileMapper;
     private final RegistrationMapper registrationMapper;
     private final NotificationService notificationService;
+    private final CacheFacade cacheFacade;
+    private final CacheRules cacheRules;
 
     // ------------------------------------------------------------------ 参与者查询
 
@@ -94,15 +98,24 @@ public class EventService {
     }
 
     public List<String> listPublishedCategories() {
-        return eventMapper.selectPublishedCategories();
+        return cacheFacade.getOrLoad(cacheRules.eventCategories, "all", eventMapper::selectPublishedCategories);
     }
 
     public EventDetailView getPublishedDetail(Long eventId) {
+        return cacheFacade.getOrLoad(cacheRules.eventDetail, eventId, () -> loadPublishedDetailFromDb(eventId));
+    }
+
+    private EventDetailView loadPublishedDetailFromDb(Long eventId) {
         Event event = eventMapper.selectById(eventId);
         if (event == null || !Enums.EventStatus.PUBLISHED.name().equals(event.getStatus())) {
             throw new BizException(ErrorCode.EVENT_NOT_AVAILABLE);
         }
         return buildDetail(event);
+    }
+
+    private void evictPublicEventCaches(Long eventId) {
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, eventId);
+        cacheFacade.evictAfterCommit(cacheRules.eventCategories, "all");
     }
 
     public EventDetailView getDetailForOrganizer(Long organizerId, Long eventId) {
@@ -177,6 +190,7 @@ public class EventService {
             notifyConfirmedUsers(eventId, "活动信息变更",
                     "组织者更新了活动「" + event.getTitle() + "」的信息，请留意最新安排。");
         }
+        evictPublicEventCaches(eventId);
         return buildDetail(eventMapper.selectById(eventId));
     }
 
@@ -205,6 +219,7 @@ public class EventService {
         event.setReviewedAt(null);
         event.setUpdatedAt(LocalDateTime.now());
         eventMapper.updateById(event);
+        evictPublicEventCaches(eventId);
         return buildDetail(event);
     }
 
@@ -219,6 +234,7 @@ public class EventService {
         eventMapper.updateById(event);
         notifyConfirmedUsers(eventId, "活动已下架",
                 "活动「" + event.getTitle() + "」已被组织者下架，后续报名停止，请留意后续通知。");
+        evictPublicEventCaches(eventId);
         return buildDetail(event);
     }
 
@@ -287,6 +303,10 @@ public class EventService {
                     "你提交的活动「" + event.getTitle() + "」未通过审核，原因：" + event.getRejectReason()
                             + "。请修改后重新提交审核。", event.getId());
         }
+        evictPublicEventCaches(eventId);
+        if (Boolean.TRUE.equals(req.approved())) {
+            cacheFacade.addToBloom(cacheRules.eventDetail, eventId);
+        }
         return buildDetail(event);
     }
 
@@ -306,6 +326,7 @@ public class EventService {
                 "活动「" + event.getTitle() + "」已被平台运营下架，后续报名停止，请留意后续通知。");
         notificationService.send(event.getOrganizerId(), Enums.NotificationType.EVENT_CHANGED, "活动已被平台下架",
                 "你的活动「" + event.getTitle() + "」已被平台运营下架，如有疑问请联系平台运营。", eventId);
+        evictPublicEventCaches(eventId);
         return buildDetail(event);
     }
 

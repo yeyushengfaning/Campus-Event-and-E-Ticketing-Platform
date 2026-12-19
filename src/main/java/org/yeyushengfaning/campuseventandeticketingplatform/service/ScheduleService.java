@@ -9,6 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheFacade;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheRule;
+import org.yeyushengfaning.campuseventandeticketingplatform.cache.CacheRules;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.BizException;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.Enums;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.ErrorCode;
@@ -62,16 +65,28 @@ public class ScheduleService {
     private final EventService eventService;
     private final WaitlistService waitlistService;
     private final RedisQuotaSupport redisQuota;
+    private final CacheFacade cacheFacade;
+    private final CacheRules cacheRules;
 
     // ------------------------------------------------------------------ 场地
 
     public List<VenueView> listVenues(boolean activeOnly) {
+        CacheRule<List<VenueView>> rule = activeOnly ? cacheRules.venuesActive : cacheRules.venuesAll;
+        return cacheFacade.getOrLoad(rule, activeOnly, () -> loadVenuesFromDb(activeOnly));
+    }
+
+    private List<VenueView> loadVenuesFromDb(boolean activeOnly) {
         LambdaQueryWrapper<Venue> qw = new LambdaQueryWrapper<Venue>()
                 .eq(activeOnly, Venue::getStatus, "ACTIVE")
                 .orderByAsc(Venue::getId);
         return venueMapper.selectList(qw).stream()
                 .map(v -> new VenueView(v.getId(), v.getName(), v.getLocation(), v.getCapacity(), v.getStatus()))
                 .toList();
+    }
+
+    private void evictVenueCachesAfterCommit() {
+        cacheFacade.evictAfterCommit(cacheRules.venuesActive, Boolean.TRUE);
+        cacheFacade.evictAfterCommit(cacheRules.venuesAll, Boolean.FALSE);
     }
 
     @Transactional
@@ -93,6 +108,7 @@ public class ScheduleService {
         } catch (DuplicateKeyException e) {
             throw new BizException(ErrorCode.CONFLICT, "场地名称已存在");
         }
+        evictVenueCachesAfterCommit();
         return new VenueView(v.getId(), v.getName(), v.getLocation(), v.getCapacity(), v.getStatus());
     }
 
@@ -115,6 +131,7 @@ public class ScheduleService {
         }
         v.setUpdatedAt(LocalDateTime.now());
         venueMapper.updateById(v);
+        evictVenueCachesAfterCommit();
         return new VenueView(v.getId(), v.getName(), v.getLocation(), v.getCapacity(), v.getStatus());
     }
 
@@ -147,6 +164,7 @@ public class ScheduleService {
             eventService.notifyConfirmedUsers(eventId, "活动场次更新",
                     "活动「" + event.getTitle() + "」新增了场次，请前往活动详情页查看。");
         }
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, eventId);
         return eventService.buildSessionView(s);
     }
 
@@ -173,6 +191,7 @@ public class ScheduleService {
             eventService.notifyConfirmedUsers(event.getId(), "活动场次变更",
                     "活动「" + event.getTitle() + "」的场次时间或场地有调整，请前往活动详情页确认最新安排。");
         }
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, s.getEventId());
         return eventService.buildSessionView(s);
     }
 
@@ -196,6 +215,7 @@ public class ScheduleService {
             evictQuotaAfterCommit(t.getId());
         }
         sessionMapper.deleteById(sessionId);
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, s.getEventId());
     }
 
     private void validateSessionTimes(SessionSaveRequest req) {
@@ -264,6 +284,7 @@ public class ScheduleService {
         t.setUpdatedAt(now);
         ticketTypeMapper.insert(t);
         syncQuotaAfterCommit(t.getId());
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, session.getEventId());
         return toView(t);
     }
 
@@ -345,6 +366,7 @@ public class ScheduleService {
             }
         }
         syncQuotaAfterCommit(ticketTypeId);
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, session.getEventId());
         return toView(ticketTypeMapper.selectById(ticketTypeId));
     }
 
@@ -372,6 +394,7 @@ public class ScheduleService {
         auditMapper.deleteByTicketTypeId(ticketTypeId);
         ticketTypeMapper.deleteById(ticketTypeId);
         evictQuotaAfterCommit(ticketTypeId);
+        cacheFacade.evictAfterCommit(cacheRules.eventDetail, session.getEventId());
     }
 
     // ------------------------------------------------------------------ 名额审计

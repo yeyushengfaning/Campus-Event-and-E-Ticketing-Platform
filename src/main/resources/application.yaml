@@ -72,6 +72,16 @@ app:
   registration:
     order-expire-minutes: 15
     reminder-advance-minutes: 120
+  cache:
+    detail-logical-expire-seconds: 20
+    detail-ttl-seconds: 600
+    negative-ttl-seconds: 45
+    dict-ttl-seconds: 300
+    ttl-jitter-ratio: 0.2
+    bloom-name: campus:bloom:event:published
+    bloom-expected-insertions: 10000
+    bloom-false-probability: 0.01
+    bloom-rebuild-cron: "0 0 3 * * ?"
 
 logging:
   level:
