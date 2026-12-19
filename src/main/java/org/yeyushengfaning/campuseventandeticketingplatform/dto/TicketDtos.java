@@ -86,14 +86,6 @@ public final class TicketDtos {
     }
 
     /**
-     * 取消报名请求。
-     *
-     * @param reason 取消原因，可选，最长 255 位
-     */
-    public record CancelRequest(@Size(max = 255, message = "原因最长 255 位") String reason) {
-    }
-
-    /**
      * 退票请求。
      *
      * @param reason 退票原因，可选，最长 255 位

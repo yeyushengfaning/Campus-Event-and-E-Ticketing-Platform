@@ -88,7 +88,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { Compass, Ticket, MagicStick, Calendar, Bell, User, Setting, DataAnalysis, List, Location, Memo, Stamp, Odometer } from '@element-plus/icons-vue'
+import { Compass, Ticket, MagicStick, Calendar, Bell, User, List, Location, Memo, Stamp, Odometer } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifyStore } from '@/stores/notify'
 import { ROLE_LABEL, initials } from '@/utils/format'

@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.ApiResponse;
 import org.yeyushengfaning.campuseventandeticketingplatform.common.PageResult;
-import org.yeyushengfaning.campuseventandeticketingplatform.dto.TicketDtos.CancelRequest;
 import org.yeyushengfaning.campuseventandeticketingplatform.dto.TicketDtos.OperationResult;
 import org.yeyushengfaning.campuseventandeticketingplatform.dto.TicketDtos.PayRequest;
 import org.yeyushengfaning.campuseventandeticketingplatform.dto.TicketDtos.PayResult;
@@ -61,8 +60,7 @@ public class RegistrationController {
 
     @Operation(summary = "取消报名（未核验且未开场的免费票，或未支付的待支付订单）")
     @PostMapping("/registrations/{id}/cancel")
-    public ApiResponse<OperationResult> cancel(@PathVariable Long id,
-                                               @RequestBody(required = false) CancelRequest req) {
+    public ApiResponse<OperationResult> cancel(@PathVariable Long id) {
         return ApiResponse.ok(registrationService.cancel(SecurityUtil.currentUserId(), id));
     }
 

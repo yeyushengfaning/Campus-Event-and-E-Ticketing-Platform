@@ -302,9 +302,8 @@ async function loadConversations() {
 
 async function refreshPending() {
   try {
-    const list = await agentApi.pendingActions()
     // 保留正在确认中的乐观状态不需要，直接以服务端为准
-    pending.value = list
+    pending.value = await agentApi.pendingActions()
   } catch { /* 静默 */ }
 }
 

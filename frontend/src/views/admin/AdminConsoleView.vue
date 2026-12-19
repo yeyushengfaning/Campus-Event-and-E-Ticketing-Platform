@@ -37,7 +37,7 @@
             </div>
             <div class="stat-num">{{ overview?.pendingReviewCount ?? '—' }}</div>
             <div class="stat-sub">
-              <el-link type="warning" :underline="false" @click="goTab('events')">前往审核 →</el-link>
+              <el-link type="warning" underline="never" @click="goTab('events')">前往审核 →</el-link>
             </div>
           </div>
           <div class="stat-card rose">
