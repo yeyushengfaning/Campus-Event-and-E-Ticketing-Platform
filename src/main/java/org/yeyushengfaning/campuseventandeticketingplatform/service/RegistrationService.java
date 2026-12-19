@@ -51,8 +51,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * 报名 / 名额 / 订单支付 / 取消 / 退票 的核心业务。
  *
  * <p>名额扣减链路：用户级 Redis 锁 → 幂等键检查 → 规则校验（重复报名、时间冲突、限购、截止时间）
- * → Redis Lua 预扣 → 数据库事务内条件更新扣减名额 → 写报名 + 出票/建订单 → 提交后回写 Redis 余票缓存。
- * 任一环节失败都会释放预扣并回写缓存；数据库条件更新与唯一约束是防超卖的最终保证。</p>
+ * → Redis Lua 预扣 → 数据库事务内条件更新扣减名额 → 写报名 + 出票/建订单 → 提交后以数据库真值回写 Redis 余票缓存。
+ * 任一环节失败都会删除缓存键（不做增量回滚），由后续请求以数据库真值重建；
+ * 数据库条件更新与唯一约束是防超卖的最终保证。</p>
  */
 @Slf4j
 @Service
@@ -106,19 +107,14 @@ public class RegistrationService {
             checkTimeConflict(userId, ctx.session());
             checkLimit(userId, ctx.ticketType());
 
-            boolean reserved = false;
-            if (redisQuota.tryReserve(ctx.ticketType().getId())) {
-                reserved = true;
-            } else {
+            if (!redisQuota.tryReserve(ctx.ticketType().getId())) {
                 // 缓存判定无余票时，以数据库为准再确认一次，避免缓存过期导致误拒
                 TicketType fresh = ticketTypeMapper.selectById(ctx.ticketType().getId());
                 if (fresh == null || fresh.getRemainingQuota() <= 0) {
                     throw new BizException(ErrorCode.SOLD_OUT);
                 }
                 redisQuota.syncQuota(fresh.getId(), fresh.getRemainingQuota());
-                if (redisQuota.tryReserve(fresh.getId())) {
-                    reserved = true;
-                } else {
+                if (!redisQuota.tryReserve(fresh.getId())) {
                     throw new BizException(ErrorCode.SOLD_OUT);
                 }
             }
@@ -127,10 +123,8 @@ public class RegistrationService {
             try {
                 result = transactionTemplate.execute(status -> doRegisterTx(userId, ctx, idemKey));
             } catch (RuntimeException e) {
-                if (reserved) {
-                    redisQuota.releaseReserve(ctx.ticketType().getId());
-                }
-                syncQuotaFromDb(ctx.ticketType().getId());
+                // 缓存失败路径不做增量回滚（INCR 补偿），直接删除缓存键；下一次请求以数据库真值重建
+                redisQuota.evictQuota(ctx.ticketType().getId());
                 if (e instanceof DuplicateKeyException) {
                     if (idemKey != null) {
                         Registration existing = findByIdempotencyKey(idemKey);

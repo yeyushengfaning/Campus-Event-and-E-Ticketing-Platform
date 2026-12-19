@@ -14,8 +14,9 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 名额相关的 Redis 支持：余票缓存、Lua 原子预扣/释放、用户级分布式锁。
+ * 名额相关的 Redis 支持：余票缓存、Lua 原子预扣、缓存失效/重建、用户级分布式锁。
  * Redis 只做预检、缓存与并发控制增强，数据库事务内的条件更新才是最终真相。
+ * 失败路径不对缓存做增量补偿（如 INCR 回滚），而是直接删除缓存键，由下一次请求以数据库真值重建。
  */
 @Slf4j
 @Component
@@ -37,19 +38,6 @@ public class RedisQuotaSupport {
                     "if v <= 0 then return 0 end\n" +
                     "redis.call('DECR', KEYS[1])\n" +
                     "return 1",
-            Long.class);
-
-    /**
-     * 释放预扣：缓存存在时才 INCR，保留原 TTL。
-     */
-    private static final DefaultRedisScript<Long> RELEASE_SCRIPT = new DefaultRedisScript<>(
-            "if redis.call('EXISTS', KEYS[1]) == 1 then\n" +
-                    "  local ttl = redis.call('TTL', KEYS[1])\n" +
-                    "  redis.call('INCR', KEYS[1])\n" +
-                    "  if ttl > 0 then redis.call('EXPIRE', KEYS[1], ttl) end\n" +
-                    "  return 1\n" +
-                    "end\n" +
-                    "return 0",
             Long.class);
 
     private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
@@ -82,17 +70,6 @@ public class RedisQuotaSupport {
             // Redis 不可用时降级为纯数据库条件更新，不阻塞主流程
             log.warn("Redis 预扣失败，降级为数据库兜底: {}", e.getMessage());
             return true;
-        }
-    }
-
-    /**
-     * 释放预扣（仅在真正向 Redis 预扣过之后调用，否则缓存不存在时脚本为空操作）。
-     */
-    public void releaseReserve(Long ticketTypeId) {
-        try {
-            redisTemplate.execute(RELEASE_SCRIPT, List.of(quotaKey(ticketTypeId)));
-        } catch (Exception e) {
-            log.warn("Redis 释放预扣失败: {}", e.getMessage());
         }
     }
 

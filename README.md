@@ -19,7 +19,7 @@
 - **核验员**：仅见被分配场次及核验进度、摄像头扫码核验（`@zxing/browser`）、隐藏的手动票号兜底、核验成功/重复核验（`1006` + 首次时间）/无效票（`1007`）/非本场次（`1008`）结果清晰展示。
 - **运营管理员**：数据总览、活动审核（通过/驳回/下架）、创建后台账号、调整角色与禁用用户、核验员场次分配、场地管理、全平台名额审计。
 - **AI 智能体**：受控工具（`searchEvents` / `getEventDetails` / `checkTicketAvailability` / `getMyRegistrations` / `createRegistration`）全部绑定当前登录用户；`createRegistration` 仅生成待确认操作，用户显式确认后才真正报名；工具日志脱敏；未配置 `DEEPSEEK_API_KEY` 时降级为友好错误提示且不影响其余业务。
-- **一致性保障**：Redis Lua 预扣 + 用户级分布式锁 → 数据库事务内条件更新 `remaining_quota >= 1`（乐观锁 `version`）+ 生成列唯一索引幂等兜底；支付、确认操作、核验均幂等。
+- **一致性保障**：Redis Lua 预扣 + 用户级分布式锁 → 数据库事务内条件更新 `remaining_quota >= 1` 防超卖（`version` 版本号乐观锁用于调整总名额）+ 生成列唯一索引幂等兜底；失败路径直接删除余票缓存、以数据库真值重建；支付、确认操作、核验均幂等。
 
 ## 目录结构
 
@@ -34,7 +34,7 @@ Campus-Event-and-E-Ticketing-Platform/
 ├── src/main/resources/
 │   ├── application.yaml
 │   └── db/schema.sql、db/data.sql
-├── src/test/java/...      # 55 个自动化测试（Service/并发、MockMvc、AI 工具与 SSE、降级）
+├── src/test/java/...      # 56 个自动化测试（Service/并发、MockMvc、AI 工具与 SSE、降级）
 ├── frontend/              # Vue 3 + TypeScript 四角色前端
 │   └── src/views/{participant,organizer,verifier,admin}
 ├── docs/                  # 交付文档（Markdown）
@@ -93,7 +93,7 @@ npm run dev
 
 ```bash
 export JAVA_HOME=/d/java/jdk21 && export PATH="$JAVA_HOME/bin:$PATH"
-./mvnw -B test            # 55 个测试全部通过（使用独立测试库 campus_event_test）
+./mvnw -B test            # 56 个测试全部通过（使用独立测试库 campus_event_test）
 cd frontend && npx vue-tsc --noEmit && npm run build
 ```
 

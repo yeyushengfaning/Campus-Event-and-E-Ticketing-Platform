@@ -101,6 +101,28 @@ class RegistrationIntegrationTest {
     }
 
     @Test
+    void failedRegistration_evictsQuotaCache_andRebuildsFromDbOnNextRequest() {
+        // 人为制造「缓存有票、数据库没票」的不一致：Redis 预扣会成功，数据库条件更新会失败
+        jdbc.update("UPDATE ticket_types SET remaining_quota = 0 WHERE id = 1");
+        redisQuota.syncQuota(1L, 5);
+        assertEquals(5, redisQuota.cachedQuota(1L));
+
+        BizException e = assertThrows(BizException.class,
+                () -> registrationService.register(7L, new RegisterRequest(1L, 1L, "cache-fail-1")));
+        assertEquals(ErrorCode.SOLD_OUT, e.getErrorCode());
+        assertEquals(0, remaining(1L), "数据库条件更新失败后余量不变");
+        assertNull(redisQuota.cachedQuota(1L), "失败路径应直接删除缓存键，不做增量回滚");
+        assertEquals(0, count("SELECT COUNT(*) FROM registrations WHERE idempotency_key = 'cache-fail-1'"));
+
+        // 数据库恢复一个名额后，下一次报名应因缓存缺失直接走数据库并成功，随后以数据库真值重建缓存
+        jdbc.update("UPDATE ticket_types SET remaining_quota = 1 WHERE id = 1");
+        RegisterResult r = registrationService.register(7L, new RegisterRequest(1L, 1L, "cache-fail-2"));
+        assertEquals(Enums.RegistrationStatus.CONFIRMED.name(), r.status());
+        assertEquals(0, remaining(1L));
+        assertEquals(0, redisQuota.cachedQuota(1L), "成功路径应以数据库真值重建缓存");
+    }
+
+    @Test
     void idempotentReplay_returnsSameRegistration_withoutDoubleDeduct() {
         RegisterResult first = registrationService.register(7L, new RegisterRequest(1L, 1L, "free-idem-1"));
         RegisterResult second = registrationService.register(7L, new RegisterRequest(1L, 1L, "free-idem-1"));
