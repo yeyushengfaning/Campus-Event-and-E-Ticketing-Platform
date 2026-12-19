@@ -44,6 +44,16 @@ public class WaitlistService {
     private final TicketTypeMapper ticketTypeMapper;
     private final NotificationService notificationService;
 
+    /**
+     * 加入候补队列：校验场次 / 票种有效、活动已发布、未过报名截止与开场时间、票种确实满额，
+     * 且用户没有该场次的有效报名和该票种的有效候补；随后写入一条 WAITLISTED 报名记录与候补记录，
+     * 计算排队位置并发送「已加入候补队列」站内通知。
+     *
+     * @param userId 当前用户 ID
+     * @param req    候补请求（场次 ID、票种 ID）
+     * @return 候补记录 ID、报名 ID 与排队位置
+     * @throws BizException 场次 / 票种不存在、活动不可报名、已过截止、尚有余票（1016）、重复报名（1002）或已在候补中（1017）
+     */
     @Transactional
     public WaitlistResult join(Long userId, WaitlistRequest req) {
         EventSession session = sessionMapper.selectById(req.sessionId());
@@ -59,6 +69,7 @@ public class WaitlistService {
             throw new BizException(ErrorCode.EVENT_NOT_AVAILABLE);
         }
         LocalDateTime now = LocalDateTime.now();
+        // 场次必须 ACTIVE、未过报名截止时间、且尚未开场
         if (!"ACTIVE".equals(session.getStatus()) || !now.isBefore(session.getRegistrationDeadline())
                 || !now.isBefore(session.getStartTime())) {
             throw new BizException(ErrorCode.DEADLINE_PASSED);
@@ -66,6 +77,7 @@ public class WaitlistService {
         if (!"ACTIVE".equals(ticketType.getStatus())) {
             throw new BizException(ErrorCode.EVENT_NOT_AVAILABLE, "票种已停用");
         }
+        // 只有真正满额时才允许候补；还有余票应直接报名
         if (ticketType.getRemainingQuota() > 0) {
             throw new BizException(ErrorCode.WAITLIST_NOT_NEEDED);
         }
@@ -77,6 +89,7 @@ public class WaitlistService {
         if (activeRegs > 0) {
             throw new BizException(ErrorCode.DUPLICATE_REGISTRATION);
         }
+        // 同一票种只允许一条排队中 / 已通知的有效候补
         long activeWait = waitlistEntryMapper.selectCount(new LambdaQueryWrapper<WaitlistEntry>()
                 .eq(WaitlistEntry::getTicketTypeId, ticketType.getId())
                 .eq(WaitlistEntry::getUserId, userId)
@@ -107,8 +120,10 @@ public class WaitlistService {
         try {
             waitlistEntryMapper.insert(entry);
         } catch (DuplicateKeyException e) {
+            // 生成列唯一索引（同一用户同一票种仅一条有效候补）在并发下兜底
             throw new BizException(ErrorCode.ALREADY_WAITLISTED);
         }
+        // 排队位置 = 排在自己前面的候补数 + 1
         long position = waitlistEntryMapper.countAhead(ticketType.getId(), entry.getId()) + 1;
         notificationService.send(userId, Enums.NotificationType.WAITLIST_JOINED, "已加入候补队列",
                 "你已加入「" + event.getTitle() + "」（" + session.getStartTime().format(TIME_FMT) + "）「"
@@ -127,6 +142,7 @@ public class WaitlistService {
             return false;
         }
         LocalDateTime now = LocalDateTime.now();
+        // 条件更新：只有仍处于 WAITING 的队首才能变为 NOTIFIED，避免并发重复通知
         int updated = waitlistEntryMapper.update(null, new LambdaUpdateWrapper<WaitlistEntry>()
                 .eq(WaitlistEntry::getId, first.getId())
                 .eq(WaitlistEntry::getStatus, Enums.WaitlistStatus.WAITING.name())
@@ -174,6 +190,15 @@ public class WaitlistService {
         return e != null ? e.getId() : null;
     }
 
+    /**
+     * 取消候补：仅 WAITING / NOTIFIED 状态可取消；同时把关联的 WAITLISTED 报名置为 CANCELLED。
+     * 跨用户取消按「候补记录不存在」处理（404），不泄露存在性。
+     *
+     * @param userId  当前用户 ID
+     * @param entryId 候补记录 ID
+     * @return 操作结果（状态 CANCELLED）
+     * @throws BizException 记录不存在返回 NOT_FOUND；状态不允许取消或并发冲突返回 CONFLICT
+     */
     @Transactional
     public OperationResult cancel(Long userId, Long entryId) {
         WaitlistEntry entry = waitlistEntryMapper.selectById(entryId);
@@ -185,6 +210,7 @@ public class WaitlistService {
             throw new BizException(ErrorCode.CONFLICT, "当前候补状态不可取消");
         }
         LocalDateTime now = LocalDateTime.now();
+        // 条件更新保证并发下只取消一次
         int updated = waitlistEntryMapper.update(null, new LambdaUpdateWrapper<WaitlistEntry>()
                 .eq(WaitlistEntry::getId, entryId)
                 .in(WaitlistEntry::getStatus, Enums.WaitlistStatus.WAITING.name(), Enums.WaitlistStatus.NOTIFIED.name())
@@ -209,12 +235,14 @@ public class WaitlistService {
      * 并取消其在该场次其他票种的候补，避免重复占位。
      */
     public void fulfillOnRegister(Long userId, Long sessionId, Long ticketTypeId, Long registrationId, LocalDateTime now) {
+        // 找出该用户在同票种或同场次下的全部有效候补（WAITING / NOTIFIED）
         List<WaitlistEntry> activeEntries = waitlistEntryMapper.selectList(new LambdaQueryWrapper<WaitlistEntry>()
                 .eq(WaitlistEntry::getUserId, userId)
                 .in(WaitlistEntry::getStatus, Enums.WaitlistStatus.WAITING.name(), Enums.WaitlistStatus.NOTIFIED.name())
                 .and(w -> w.eq(WaitlistEntry::getTicketTypeId, ticketTypeId).or().eq(WaitlistEntry::getSessionId, sessionId)));
         for (WaitlistEntry e : activeEntries) {
             boolean sameType = ticketTypeId.equals(e.getTicketTypeId());
+            // 同票种候补标记 FULFILLED 并关联本次报名；其他票种候补直接取消
             waitlistEntryMapper.update(null, new LambdaUpdateWrapper<WaitlistEntry>()
                     .eq(WaitlistEntry::getId, e.getId())
                     .in(WaitlistEntry::getStatus, Enums.WaitlistStatus.WAITING.name(), Enums.WaitlistStatus.NOTIFIED.name())
@@ -223,6 +251,7 @@ public class WaitlistService {
                     .set(sameType, WaitlistEntry::getRegistrationId, registrationId)
                     .set(WaitlistEntry::getUpdatedAt, now));
         }
+        // 同场次下其他仍为 WAITLISTED 的报名记录一并取消
         registrationMapper.cancelWaitlistedByUserAndSession(userId, sessionId, now);
     }
 }

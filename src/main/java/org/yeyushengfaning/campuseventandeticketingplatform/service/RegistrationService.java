@@ -60,28 +60,63 @@ import java.util.concurrent.atomic.AtomicReference;
 @RequiredArgsConstructor
 public class RegistrationService {
 
+    /** 通知文案中统一使用的时间格式。 */
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    /** 报名记录 Mapper。 */
     private final RegistrationMapper registrationMapper;
+    /** 票种 Mapper（名额条件扣减 / 回补）。 */
     private final TicketTypeMapper ticketTypeMapper;
+    /** 场次 Mapper。 */
     private final EventSessionMapper sessionMapper;
+    /** 活动 Mapper（校验活动已发布、拼通知文案）。 */
     private final EventMapper eventMapper;
+    /** 场地 Mapper（仅用于报名前置校验返回场地名）。 */
     private final VenueMapper venueMapper;
+    /** 电子票 Mapper。 */
     private final TicketMapper ticketMapper;
+    /** 订单 Mapper。 */
     private final OrderMapper orderMapper;
+    /** 支付流水 Mapper（支付幂等键唯一约束）。 */
     private final PaymentRecordMapper paymentRecordMapper;
+    /** 退款记录 Mapper。 */
     private final RefundMapper refundMapper;
+    /** Redis 余票缓存与用户级锁支持（Lua 预扣、回写、删键、分布式锁）。 */
     private final RedisQuotaSupport redisQuota;
+    /** 二维码内容签名与图片生成。 */
     private final QrCodeService qrCodeService;
+    /** 站内通知发送。 */
     private final NotificationService notificationService;
+    /** 候补队列：释放名额后通知下一位、报名成功后标记候补已满足。 */
     private final WaitlistService waitlistService;
+    /** 应用配置（订单支付超时分钟数等）。 */
     private final AppProperties appProperties;
+    /** 编程式事务模板：把「扣名额 + 写报名 + 出票/建订单」收进同一个数据库事务。 */
     private final TransactionTemplate transactionTemplate;
 
     // ------------------------------------------------------------------ 报名
 
+    /**
+     * 用户报名某场次的某个票种。
+     *
+     * <p>流程：幂等键预查（无锁快路径，重复提交直接返回原结果）→ 获取用户级 Redis 锁 →
+     * 锁内再次检查幂等键 → 规则校验（场次/票种有效、重复报名、时间冲突、限购）→
+     * Redis Lua 预扣名额（缓存判定无票时回查数据库再确认，避免过期缓存误拒）→
+     * 数据库事务内条件扣减名额并写报名（免费票出票 + 通知；付费票生成待支付订单）→
+     * 提交后以数据库真值回写 Redis 余票缓存。任何失败都会删除余票缓存键并释放用户锁。</p>
+     *
+     * @param userId 报名用户 ID（来自登录态，不信任请求体）
+     * @param req    报名请求（场次 ID、票种 ID、可选幂等键）
+     * @return 报名结果：免费票含票号与二维码；付费票含订单号、金额与支付截止时间
+     * @throws BizException 场次/票种不存在（NOT_FOUND）、活动不可报名或票种停用（EVENT_NOT_AVAILABLE）、
+     *                      截止或已开场（DEADLINE_PASSED）、重复报名（DUPLICATE_REGISTRATION）、
+     *                      时间冲突（TIME_CONFLICT）、超出限购（LIMIT_EXCEEDED）、
+     *                      无余票（SOLD_OUT）、幂等键被他人占用（CONFLICT）
+     */
     public RegisterResult register(Long userId, RegisterRequest req) {
+        // 幂等键标准化：空白视为未传
         String idemKey = normalize(req.idempotencyKey());
+        // 无锁快路径：同一幂等键的重复提交直接返回已有报名，不再抢锁
         if (idemKey != null) {
             Registration existing = findByIdempotencyKey(idemKey);
             if (existing != null) {
@@ -91,8 +126,10 @@ public class RegistrationService {
                 return buildExistingResult(existing, "重复提交，返回已有报名结果");
             }
         }
+        // 同一用户的并发报名串行化，避免同一用户多请求穿透限购/重复校验
         RedisQuotaSupport.LockHandle lock = redisQuota.lockUser(userId, 8000);
         try {
+            // 锁内二次检查幂等键：并发重复请求可能已在等锁期间完成报名
             if (idemKey != null) {
                 Registration existing = findByIdempotencyKey(idemKey);
                 if (existing != null) {
@@ -102,6 +139,7 @@ public class RegistrationService {
                     return buildExistingResult(existing, "重复提交，返回已有报名结果");
                 }
             }
+            // 校验活动已发布、场次/票种有效、未过报名截止时间且未开场
             RegContext ctx = loadAndValidateForRegister(req.sessionId(), req.ticketTypeId());
             checkDuplicate(userId, ctx.session());
             checkTimeConflict(userId, ctx.session());
@@ -121,11 +159,13 @@ public class RegistrationService {
 
             RegisterResult result;
             try {
+                // 数据库事务：条件扣减名额 → 写报名 → 免费票出票 / 付费票建订单
                 result = transactionTemplate.execute(status -> doRegisterTx(userId, ctx, idemKey));
             } catch (RuntimeException e) {
                 // 缓存失败路径不做增量回滚（INCR 补偿），直接删除缓存键；下一次请求以数据库真值重建
                 redisQuota.evictQuota(ctx.ticketType().getId());
                 if (e instanceof DuplicateKeyException) {
+                    // 幂等键唯一约束冲突：说明同一幂等键已被并发请求抢先插入
                     if (idemKey != null) {
                         Registration existing = findByIdempotencyKey(idemKey);
                         if (existing != null && existing.getUserId().equals(userId)) {
@@ -136,14 +176,30 @@ public class RegistrationService {
                 }
                 throw e;
             }
+            // 事务提交成功后，用数据库余量真值回写 Redis 缓存（覆盖 Lua 预扣产生的偏差）
             syncQuotaFromDb(ctx.ticketType().getId());
             return result;
         } finally {
+            // 释放用户级锁（Lua 比较 token 后删除，避免误删他人锁）
             redisQuota.unlock(lock);
         }
     }
 
+    /**
+     * 报名数据库事务体：必须在事务内调用。
+     *
+     * <p>先以条件更新扣减名额（{@code remaining_quota >= 1} 才成功，防超卖的最后防线），
+     * 再写报名记录：免费票直接置为 CONFIRMED 并出票、通知；付费票置为 PENDING_PAYMENT
+     * 并生成限时订单。</p>
+     *
+     * @param userId 报名用户 ID
+     * @param ctx    已校验通过的活动/场次/票种上下文
+     * @param idemKey 已标准化的幂等键（可为 null）
+     * @return 报名结果
+     * @throws BizException 数据库余票不足（SOLD_OUT）
+     */
     private RegisterResult doRegisterTx(Long userId, RegContext ctx, String idemKey) {
+        // 条件更新扣减名额：受影响行数为 0 表示余票已被抢完
         int deducted = ticketTypeMapper.deductQuota(ctx.ticketType().getId());
         if (deducted == 0) {
             throw new BizException(ErrorCode.SOLD_OUT);
@@ -156,6 +212,7 @@ public class RegistrationService {
         reg.setEventId(ctx.event().getId());
         reg.setSessionId(ctx.session().getId());
         reg.setTicketTypeId(ctx.ticketType().getId());
+        // 免费票报名即确认；付费票待支付
         reg.setStatus(free ? Enums.RegistrationStatus.CONFIRMED.name() : Enums.RegistrationStatus.PENDING_PAYMENT.name());
         reg.setIdempotencyKey(idemKey);
         reg.setCreatedAt(now);
@@ -163,6 +220,7 @@ public class RegistrationService {
         registrationMapper.insert(reg);
 
         if (free) {
+            // 免费票：立即出票，标记候补已满足，发送报名成功通知并返回二维码
             Ticket ticket = createTicket(reg, now);
             waitlistService.fulfillOnRegister(userId, ctx.session().getId(), ctx.ticketType().getId(), reg.getId(), now);
             notificationService.send(userId, Enums.NotificationType.REGISTRATION_SUCCESS, "报名成功",
@@ -175,6 +233,7 @@ public class RegistrationService {
                     "报名成功，已生成电子票");
         }
 
+        // 付费票：生成待支付订单，设置支付截止时间并回链到报名记录
         int expireMinutes = appProperties.getRegistration().getOrderExpireMinutes();
         OrderEntity order = new OrderEntity();
         order.setOrderNo(NoGenerator.orderNo());
@@ -193,20 +252,32 @@ public class RegistrationService {
                 "下单成功，请在 " + order.getExpireAt().format(TIME_FMT) + " 前完成支付");
     }
 
+    /**
+     * 加载并校验报名的场次、票种与所属活动是否可报名。
+     *
+     * @param sessionId    场次 ID
+     * @param ticketTypeId 票种 ID
+     * @return 校验通过后的活动/场次/票种上下文
+     * @throws BizException 场次或票种不存在/不匹配（NOT_FOUND）、活动非已发布或票种停用（EVENT_NOT_AVAILABLE）、
+     *                      场次非 ACTIVE、已过报名截止时间或已开场（DEADLINE_PASSED）
+     */
     private RegContext loadAndValidateForRegister(Long sessionId, Long ticketTypeId) {
         EventSession session = sessionMapper.selectById(sessionId);
         if (session == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "场次不存在");
         }
         TicketType ticketType = ticketTypeMapper.selectById(ticketTypeId);
+        // 票种必须存在且归属所报名的场次
         if (ticketType == null || !ticketType.getSessionId().equals(session.getId())) {
             throw new BizException(ErrorCode.NOT_FOUND, "票种不存在或不属于该场次");
         }
         Event event = eventMapper.selectById(session.getEventId());
+        // 只有已发布（PUBLISHED）的活动允许报名
         if (event == null || !Enums.EventStatus.PUBLISHED.name().equals(event.getStatus())) {
             throw new BizException(ErrorCode.EVENT_NOT_AVAILABLE);
         }
         LocalDateTime now = LocalDateTime.now();
+        // 场次需为 ACTIVE，且当前时间早于报名截止时间与开场时间
         if (!"ACTIVE".equals(session.getStatus()) || !now.isBefore(session.getRegistrationDeadline())
                 || !now.isBefore(session.getStartTime())) {
             throw new BizException(ErrorCode.DEADLINE_PASSED);
@@ -217,6 +288,13 @@ public class RegistrationService {
         return new RegContext(event, session, ticketType);
     }
 
+    /**
+     * 校验同一用户是否已在该场次存在有效报名（CONFIRMED 或 PENDING_PAYMENT）。
+     *
+     * @param userId  用户 ID
+     * @param session 目标场次
+     * @throws BizException 已存在有效报名（DUPLICATE_REGISTRATION）
+     */
     private void checkDuplicate(Long userId, EventSession session) {
         long count = registrationMapper.selectCount(new LambdaQueryWrapper<Registration>()
                 .eq(Registration::getUserId, userId)
@@ -228,10 +306,18 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * 校验目标场次是否与该用户已确认报名的其他场次时间冲突。
+     *
+     * @param userId  用户 ID
+     * @param session 目标场次
+     * @throws BizException 与已报名场次时间重叠（TIME_CONFLICT），data 中带冲突活动/场次/时间段信息
+     */
     private void checkTimeConflict(Long userId, EventSession session) {
         List<Registration> conflicts = registrationMapper.selectTimeConflicts(
                 userId, session.getStartTime(), session.getEndTime(), session.getId());
         if (!conflicts.isEmpty()) {
+            // 取第一条冲突记录拼装友好提示与结构化冲突信息
             Registration c = conflicts.get(0);
             Event ce = eventMapper.selectById(c.getEventId());
             EventSession cs = sessionMapper.selectById(c.getSessionId());
@@ -249,6 +335,13 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * 校验用户在该票种上的累计报名/购买数量是否达到每人限购上限。
+     *
+     * @param userId     用户 ID
+     * @param ticketType 票种
+     * @throws BizException 超出限购（LIMIT_EXCEEDED）
+     */
     private void checkLimit(Long userId, TicketType ticketType) {
         long used = registrationMapper.countUserTicketType(userId, ticketType.getId());
         if (used >= ticketType.getMaxPerUser()) {
@@ -259,12 +352,27 @@ public class RegistrationService {
 
     // ------------------------------------------------------------------ 支付
 
+    /**
+     * 支付待支付订单（模拟支付，成功后确认报名并出票）。
+     *
+     * <p>先按幂等键查找已有支付流水（重复支付请求直接返回原结果），再校验订单状态与支付截止时间；
+     * 事务内行锁订单防止并发重复支付，确认报名、写支付流水、出票并发送通知。
+     * 若支付时发现订单已过期，则顺带取消过期订单、释放名额并回写余票缓存。</p>
+     *
+     * @param userId         支付用户 ID
+     * @param orderNo        订单号
+     * @param idempotencyKey 可选支付幂等键
+     * @return 支付结果（含电子票号与二维码）
+     * @throws BizException 订单不存在（NOT_FOUND）、已支付（ALREADY_PAID）、已取消或已过期/已退款（ORDER_EXPIRED）、
+     *                      报名状态已变化（CONFLICT）、幂等键冲突（CONFLICT）
+     */
     public PayResult pay(Long userId, String orderNo, String idempotencyKey) {
         String key = normalize(idempotencyKey);
         OrderEntity order = orderMapper.selectOne(new LambdaQueryWrapper<OrderEntity>().eq(OrderEntity::getOrderNo, orderNo));
         if (order == null || !order.getUserId().equals(userId)) {
             throw new BizException(ErrorCode.NOT_FOUND, "订单不存在");
         }
+        // 幂等键命中已有支付流水：直接返回原支付结果
         if (key != null) {
             PayResult idem = tryExistingPayment(order, key);
             if (idem != null) {
@@ -280,19 +388,23 @@ public class RegistrationService {
         if (Enums.OrderStatus.REFUNDED.name().equals(order.getStatus())) {
             throw new BizException(ErrorCode.ORDER_EXPIRED, "订单已退款，无法支付");
         }
+        // 支付截止时间已过：直接置为过期取消、释放名额，并提示重新报名
         if (LocalDateTime.now().isAfter(order.getExpireAt())) {
             expireOrder(order.getId());
             throw new BizException(ErrorCode.ORDER_EXPIRED);
         }
         try {
             AtomicBoolean expired = new AtomicBoolean(false);
+            // 事务内行锁订单后完成：标已支付 → 写支付流水 → 确认报名 → 出票 → 通知
             PayResult result = transactionTemplate.execute(status -> doPayTx(order.getId(), key, expired));
             if (expired.get()) {
+                // 事务内发现过期并已取消订单：回写余票缓存后抛出过期异常
                 syncQuotaFromDb(order.getTicketTypeId());
                 throw new BizException(ErrorCode.ORDER_EXPIRED);
             }
             return result;
         } catch (DuplicateKeyException e) {
+            // 支付幂等键唯一约束冲突：并发重复支付，返回先到请求的支付结果
             if (key != null) {
                 PayResult idem = tryExistingPayment(orderMapper.selectById(order.getId()), key);
                 if (idem != null) {
@@ -303,6 +415,14 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * 按支付幂等键查找已有支付流水并组装幂等返回结果。
+     *
+     * @param order 当前订单
+     * @param key   支付幂等键
+     * @return 已有支付结果；不存在则返回 null
+     * @throws BizException 幂等键已被其他订单使用（CONFLICT）
+     */
     private PayResult tryExistingPayment(OrderEntity order, String key) {
         PaymentRecord existing = paymentRecordMapper.selectOne(
                 new LambdaQueryWrapper<PaymentRecord>().eq(PaymentRecord::getIdempotencyKey, key));
@@ -315,6 +435,7 @@ public class RegistrationService {
         Ticket ticket = findTicketByRegistration(order.getRegistrationId());
         String qrContent = null;
         String qrImage = null;
+        // 仅 VALID 状态的电子票才返回二维码
         if (ticket != null && Enums.TicketStatus.VALID.name().equals(ticket.getStatus())) {
             qrContent = qrCodeService.qrContent(ticket.getTicketNo());
             qrImage = qrCodeService.qrImageDataUrl(qrContent);
@@ -324,7 +445,21 @@ public class RegistrationService {
                 "重复支付请求，返回原支付结果");
     }
 
+    /**
+     * 支付数据库事务体：必须在事务内调用。
+     *
+     * <p>对订单加行锁后复核状态与过期时间；若已过期则顺带取消订单并把 {@code expiredFlag} 置位；
+     * 否则标记订单已支付、写入支付流水、确认报名、生成电子票、兑现候补并发送支付成功通知。</p>
+     *
+     * @param orderId     订单 ID
+     * @param key         标准化的支付幂等键（可为 null，自动生成）
+     * @param expiredFlag 出参：事务内发现订单过期的标记
+     * @return 支付结果；订单已过期被取消时返回 null
+     * @throws BizException 订单不存在（NOT_FOUND）、已支付（ALREADY_PAID）、状态非待支付（ORDER_EXPIRED）、
+     *                      报名状态已变化（CONFLICT）
+     */
     private PayResult doPayTx(Long orderId, String key, AtomicBoolean expiredFlag) {
+        // 行锁订单，防止两个并发支付请求同时通过状态检查
         OrderEntity order = orderMapper.selectByIdForUpdate(orderId);
         if (order == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "订单不存在");
@@ -337,10 +472,12 @@ public class RegistrationService {
         }
         LocalDateTime now = LocalDateTime.now();
         if (now.isAfter(order.getExpireAt())) {
+            // 事务内发现已过期：取消订单并标记，由外层回写缓存后抛 ORDER_EXPIRED
             cancelExpiredOrderInTx(order, now);
             expiredFlag.set(true);
             return null;
         }
+        // 条件更新订单为 PAID（仅 PENDING_PAYMENT 可流转）
         if (orderMapper.markPaid(orderId, now) == 0) {
             throw new BizException(ErrorCode.ALREADY_PAID);
         }
@@ -354,6 +491,7 @@ public class RegistrationService {
         payment.setCreatedAt(now);
         paymentRecordMapper.insert(payment);
 
+        // 条件更新报名为 CONFIRMED（仅 PENDING_PAYMENT 可流转），失败说明并发下状态已变
         if (registrationMapper.confirmPending(order.getRegistrationId()) == 0) {
             throw new BizException(ErrorCode.CONFLICT, "报名状态已变化，无法完成支付");
         }
@@ -376,39 +514,60 @@ public class RegistrationService {
 
     // ------------------------------------------------------------------ 取消 / 退票
 
+    /**
+     * 用户取消报名（免费票或尚未支付的付费票）。
+     *
+     * <p>事务内行锁报名记录后校验归属、状态、未开场、电子票未核验、订单未支付；
+     * 条件更新报名为 CANCELLED、作废电子票、取消待支付订单、回补名额、发送通知并通知候补队列。
+     * 事务提交后以数据库真值回写余票缓存。</p>
+     *
+     * @param userId         用户 ID
+     * @param registrationId 报名记录 ID
+     * @return 操作结果（状态 CANCELLED）
+     * @throws BizException 报名不存在（NOT_FOUND）、状态不可取消/已开场/已核验/已支付需走退票（NOT_CANCELLABLE）
+     */
     public OperationResult cancel(Long userId, Long registrationId) {
         AtomicReference<Long> ticketTypeRef = new AtomicReference<>();
         transactionTemplate.executeWithoutResult(status -> {
+            // 行锁报名记录，避免与支付/退票/超时取消并发冲突
             Registration reg = registrationMapper.selectByIdForUpdate(registrationId);
             if (reg == null || !reg.getUserId().equals(userId)) {
                 throw new BizException(ErrorCode.NOT_FOUND, "报名记录不存在");
             }
+            // 只有 CONFIRMED / PENDING_PAYMENT 可取消
             if (!Enums.RegistrationStatus.CONFIRMED.name().equals(reg.getStatus())
                     && !Enums.RegistrationStatus.PENDING_PAYMENT.name().equals(reg.getStatus())) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE, "当前报名状态不可取消");
             }
             EventSession session = sessionMapper.selectById(reg.getSessionId());
             LocalDateTime now = LocalDateTime.now();
+            // 已开场不可取消
             if (session == null || !now.isBefore(session.getStartTime())) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE, "活动已开场，不可取消报名");
             }
             Ticket ticket = findTicketByRegistration(reg.getId());
+            // 已核验（USED 或已有核验时间）不可取消
             if (ticket != null && (Enums.TicketStatus.USED.name().equals(ticket.getStatus()) || ticket.getCheckedInAt() != null)) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE, "电子票已核验，不可取消报名");
             }
             OrderEntity order = findOrderByRegistration(reg.getId());
+            // 已支付订单需走退票流程
             if (order != null && Enums.OrderStatus.PAID.name().equals(order.getStatus())) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE, "付费票已支付，请申请退票");
             }
+            // 条件更新报名为 CANCELLED（仅 CONFIRMED / PENDING_PAYMENT 可流转）
             if (registrationMapper.cancelIfActive(reg.getId(), now) == 0) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE);
             }
+            // 作废关联电子票（仅 VALID 可作废）
             if (ticket != null && ticketMapper.voidByRegistration(reg.getId()) == 0) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE, "电子票状态已变化，取消失败");
             }
             if (order != null) {
+                // 待支付订单顺手取消（已支付不会走到这里）
                 orderMapper.cancelPending(order.getId());
             }
+            // 数据库回补名额（remaining_quota + 1），提交后回写 Redis
             ticketTypeMapper.restoreQuota(reg.getTicketTypeId());
             ticketTypeRef.set(reg.getTicketTypeId());
             Event event = eventMapper.selectById(reg.getEventId());
@@ -420,11 +579,26 @@ public class RegistrationService {
         return new OperationResult("CANCELLED", "报名已取消，名额已释放");
     }
 
+    /**
+     * 用户申请退票（已支付付费票，模拟原路退款）。
+     *
+     * <p>事务内行锁报名记录后校验归属、状态（REFUNDED 拒绝、仅 CONFIRMED 可退）、票种必须为付费票、
+     * 未开场、电子票仍 VALID 且未核验、订单已支付；随后条件更新报名为 REFUNDED、作废电子票、
+     * 标记订单已退款、写入退款记录、回补名额、发送通知并通知候补队列。事务提交后回写余票缓存。</p>
+     *
+     * @param userId         用户 ID
+     * @param registrationId 报名记录 ID
+     * @param reason         退票原因（空白时默认「用户申请退票」）
+     * @return 退款结果（退款单号、订单号、金额、报名状态 REFUNDED）
+     * @throws BizException 报名不存在（NOT_FOUND）、已退票/非已确认/免费票/已开场/已核验/订单未支付（NOT_REFUNDABLE）、
+     *                      电子票状态已变化（NOT_CANCELLABLE）
+     */
     public RefundResult refund(Long userId, Long registrationId, String reason) {
         AtomicReference<Long> ticketTypeRef = new AtomicReference<>();
         AtomicReference<Refund> refundRef = new AtomicReference<>();
         AtomicReference<String> orderNoRef = new AtomicReference<>();
         transactionTemplate.executeWithoutResult(status -> {
+            // 行锁报名记录，避免与取消/核验/重复退票并发
             Registration reg = registrationMapper.selectByIdForUpdate(registrationId);
             if (reg == null || !reg.getUserId().equals(userId)) {
                 throw new BizException(ErrorCode.NOT_FOUND, "报名记录不存在");
@@ -436,15 +610,18 @@ public class RegistrationService {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE);
             }
             TicketType ticketType = ticketTypeMapper.selectById(reg.getTicketTypeId());
+            // 只有付费票需要退票；免费票直接取消即可
             if (ticketType == null || !Enums.TicketKind.PAID.name().equals(ticketType.getKind())) {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE, "免费票无需退票，可直接取消报名");
             }
             EventSession session = sessionMapper.selectById(reg.getSessionId());
             LocalDateTime now = LocalDateTime.now();
+            // 已开场不可退票
             if (session == null || !now.isBefore(session.getStartTime())) {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE, "活动已开场，不可退票");
             }
             Ticket ticket = findTicketByRegistration(reg.getId());
+            // 电子票必须仍为 VALID 且未核验
             if (ticket != null && (!Enums.TicketStatus.VALID.name().equals(ticket.getStatus()) || ticket.getCheckedInAt() != null)) {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE, "电子票已核验或已失效，不可退票");
             }
@@ -452,15 +629,19 @@ public class RegistrationService {
             if (order == null || !Enums.OrderStatus.PAID.name().equals(order.getStatus())) {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE, "订单未支付或已退款，不可退票");
             }
+            // 条件更新报名为 REFUNDED（仅 CONFIRMED 可流转）
             if (registrationMapper.refundIfConfirmed(reg.getId(), now) == 0) {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE);
             }
+            // 作废电子票（仅 VALID 可作废）
             if (ticket != null && ticketMapper.voidByRegistration(reg.getId()) == 0) {
                 throw new BizException(ErrorCode.NOT_CANCELLABLE, "电子票状态已变化，退票失败");
             }
+            // 条件更新订单为 REFUNDED（仅 PAID 可流转）
             if (orderMapper.markRefunded(order.getId()) == 0) {
                 throw new BizException(ErrorCode.NOT_REFUNDABLE);
             }
+            // 写入模拟退款流水
             Refund refund = new Refund();
             refund.setRefundNo(NoGenerator.refundNo());
             refund.setOrderId(order.getId());
@@ -474,6 +655,7 @@ public class RegistrationService {
             refundMapper.insert(refund);
             refundRef.set(refund);
             orderNoRef.set(order.getOrderNo());
+            // 数据库回补名额，提交后回写 Redis
             ticketTypeMapper.restoreQuota(reg.getTicketTypeId());
             ticketTypeRef.set(reg.getTicketTypeId());
             Event event = eventMapper.selectById(reg.getEventId());
@@ -492,10 +674,17 @@ public class RegistrationService {
 
     /**
      * 取消超时未支付订单并释放名额。返回是否实际执行了取消。
+     *
+     * <p>幂等：订单不存在、非 PENDING_PAYMENT 或尚未到支付截止时间时不做任何事并返回 false；
+     * 实际取消后以数据库真值回写余票缓存。</p>
+     *
+     * @param orderId 订单 ID
+     * @return 是否实际执行了过期取消
      */
     public boolean expireOrder(Long orderId) {
         AtomicReference<Long> ticketTypeRef = new AtomicReference<>();
         Boolean done = transactionTemplate.execute(status -> {
+            // 行锁订单，避免与支付并发
             OrderEntity order = orderMapper.selectByIdForUpdate(orderId);
             if (order == null || !Enums.OrderStatus.PENDING_PAYMENT.name().equals(order.getStatus())) {
                 return false;
@@ -516,15 +705,24 @@ public class RegistrationService {
 
     /**
      * 必须在事务内、且已持有订单行锁时调用。
+     *
+     * <p>取消待支付订单、过期待支付报名、回补名额、发送超时取消通知并唤醒候补队列。</p>
+     *
+     * @param order 已加行锁的订单（状态应为 PENDING_PAYMENT）
+     * @param now   当前时间
+     * @return 是否成功取消；订单或报名状态已不符合时可视为已处理并返回 false
      */
     private boolean cancelExpiredOrderInTx(OrderEntity order, LocalDateTime now) {
+        // 条件更新订单为 CANCELLED（仅 PENDING_PAYMENT 可流转）
         if (orderMapper.cancelPending(order.getId()) == 0) {
             return false;
         }
+        // 条件更新报名为 EXPIRED（仅 PENDING_PAYMENT 可流转）
         int expired = registrationMapper.expirePending(order.getRegistrationId());
         if (expired == 0) {
             return false;
         }
+        // 数据库回补名额，由调用方在事务提交后回写 Redis
         ticketTypeMapper.restoreQuota(order.getTicketTypeId());
         Registration reg = registrationMapper.selectById(order.getRegistrationId());
         Event event = reg != null ? eventMapper.selectById(reg.getEventId()) : null;
@@ -536,12 +734,19 @@ public class RegistrationService {
 
     /**
      * 报名前置校验（供 AI 智能体生成待确认操作前使用），规则与真实报名一致，但不扣减名额。
+     *
+     * @param userId       用户 ID
+     * @param sessionId    场次 ID
+     * @param ticketTypeId 票种 ID
+     * @return 前置校验结果（含剩余名额与是否售罄）
+     * @throws BizException 校验不通过的各类业务异常，与 {@link #register} 一致
      */
     public RegistrationPrecheck precheck(Long userId, Long sessionId, Long ticketTypeId) {
         RegContext ctx = loadAndValidateForRegister(sessionId, ticketTypeId);
         checkDuplicate(userId, ctx.session());
         checkTimeConflict(userId, ctx.session());
         checkLimit(userId, ctx.ticketType());
+        // 重新查一次票种与场地，保证余票与场地名为最新
         TicketType fresh = ticketTypeMapper.selectById(ticketTypeId);
         Venue venue = ctx.session().getVenueId() != null ? venueMapper.selectById(ctx.session().getVenueId()) : null;
         int remaining = fresh != null && fresh.getRemainingQuota() != null ? fresh.getRemainingQuota() : 0;
@@ -554,6 +759,11 @@ public class RegistrationService {
 
     /**
      * 重新构造某条已有报名的结果（用于幂等重放，例如 AI 待确认操作的重复确认）。
+     *
+     * @param registrationId 报名记录 ID
+     * @param message       附加提示文案
+     * @return 报名结果
+     * @throws BizException 报名记录不存在（NOT_FOUND）
      */
     public RegisterResult resultForRegistration(Long registrationId, String message) {
         Registration reg = registrationMapper.selectById(registrationId);
@@ -565,6 +775,21 @@ public class RegistrationService {
 
     /**
      * 报名前置校验结果。
+     *
+     * @param eventId        活动 ID
+     * @param sessionId      场次 ID
+     * @param ticketTypeId   票种 ID
+     * @param eventTitle     活动标题
+     * @param venueName      场地名称（场次未绑定场地时为 null）
+     * @param startTime      场次开始时间
+     * @param endTime        场次结束时间
+     * @param ticketTypeName 票种名称
+     * @param kind           票种类型：FREE 免费票 / PAID 付费票
+     * @param price          票价
+     * @param remainingQuota 当前剩余名额
+     * @param totalQuota     总名额
+     * @param maxPerUser     每人限购数量
+     * @param soldOut        是否已售罄
      */
     public record RegistrationPrecheck(
             Long eventId,
@@ -585,6 +810,15 @@ public class RegistrationService {
 
     // ------------------------------------------------------------------ 查询
 
+    /**
+     * 分页查询当前用户的报名列表（按创建时间倒序）。
+     *
+     * @param userId 用户 ID
+     * @param status 可选报名状态过滤（空白不过滤）
+     * @param page   页码（从 1 开始）
+     * @param size   每页条数
+     * @return 分页的报名视图
+     */
     public PageResult<RegistrationView> listMyRegistrations(Long userId, String status, int page, int size) {
         LambdaQueryWrapper<Registration> qw = new LambdaQueryWrapper<Registration>()
                 .eq(Registration::getUserId, userId)
@@ -596,6 +830,14 @@ public class RegistrationService {
         return new PageResult<>(views, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 查询当前用户拥有的单条报名详情。
+     *
+     * @param userId         当前用户 ID
+     * @param registrationId 报名记录 ID
+     * @return 报名视图
+     * @throws BizException 报名记录不存在或不属于当前用户（NOT_FOUND）
+     */
     public RegistrationView getMyRegistration(Long userId, Long registrationId) {
         Registration reg = registrationMapper.selectById(registrationId);
         if (reg == null || !reg.getUserId().equals(userId)) {
@@ -604,6 +846,13 @@ public class RegistrationService {
         return toRegistrationView(reg);
     }
 
+    /**
+     * 把报名实体组装为前端展示用的视图：关联活动、场次、场地、票种、电子票、订单信息，
+     * 计算当前是否可取消 / 可退票，并为 VALID 电子票生成二维码内容与图片。
+     *
+     * @param reg 报名实体
+     * @return 报名视图
+     */
     public RegistrationView toRegistrationView(Registration reg) {
         Event event = eventMapper.selectById(reg.getEventId());
         EventSession session = sessionMapper.selectById(reg.getSessionId());
@@ -613,14 +862,20 @@ public class RegistrationService {
         OrderEntity order = findOrderByRegistration(reg.getId());
         LocalDateTime now = LocalDateTime.now();
 
+        // 是否未开场（取消/退票的时间前提）
         boolean beforeStart = session != null && now.isBefore(session.getStartTime());
+        // 电子票是否仍有效且未核验
         boolean ticketValid = ticket != null && Enums.TicketStatus.VALID.name().equals(ticket.getStatus())
                 && ticket.getCheckedInAt() == null;
+        // 订单是否已支付
         boolean paid = order != null && Enums.OrderStatus.PAID.name().equals(order.getStatus());
+        // 是否为待支付报名（对应订单仍为待支付或尚未生成）
         boolean unpaidPending = Enums.RegistrationStatus.PENDING_PAYMENT.name().equals(reg.getStatus())
                 && (order == null || Enums.OrderStatus.PENDING_PAYMENT.name().equals(order.getStatus()));
+        // 可取消：未开场，且（未支付的待支付报名）或（已确认的免费票且电子票有效）
         boolean cancellable = beforeStart && ((unpaidPending)
                 || (Enums.RegistrationStatus.CONFIRMED.name().equals(reg.getStatus()) && ticketValid && !paid));
+        // 可退票：未开场、已确认、电子票有效未核验、订单已支付、票种为付费票
         boolean refundable = beforeStart && ticketValid && paid
                 && Enums.RegistrationStatus.CONFIRMED.name().equals(reg.getStatus())
                 && ticketType != null && Enums.TicketKind.PAID.name().equals(ticketType.getKind());
@@ -661,6 +916,13 @@ public class RegistrationService {
 
     // ------------------------------------------------------------------ 内部工具
 
+    /**
+     * 为报名记录生成一张 VALID 状态电子票（须在报名事务内调用）。
+     *
+     * @param reg 报名记录（需已有 ID）
+     * @param now 当前时间
+     * @return 已落库的电子票实体
+     */
     private Ticket createTicket(Registration reg, LocalDateTime now) {
         Ticket ticket = new Ticket();
         ticket.setTicketNo(NoGenerator.ticketNo());
@@ -676,11 +938,19 @@ public class RegistrationService {
         return ticket;
     }
 
+    /**
+     * 根据已有报名记录重建报名结果（幂等重放 / AI 重复确认真实报名结果）。
+     *
+     * @param reg     已有报名记录
+     * @param message 附加提示文案
+     * @return 报名结果
+     */
     private RegisterResult buildExistingResult(Registration reg, String message) {
         Ticket ticket = findTicketByRegistration(reg.getId());
         OrderEntity order = findOrderByRegistration(reg.getId());
         String qrContent = null;
         String qrImage = null;
+        // 仅 VALID 电子票返回二维码
         if (ticket != null && Enums.TicketStatus.VALID.name().equals(ticket.getStatus())) {
             qrContent = qrCodeService.qrContent(ticket.getTicketNo());
             qrImage = qrCodeService.qrImageDataUrl(qrContent);
@@ -694,19 +964,42 @@ public class RegistrationService {
                 qrContent, qrImage, message);
     }
 
+    /**
+     * 按报名幂等键查询已有报名记录。
+     *
+     * @param key 报名幂等键
+     * @return 报名记录；不存在时返回 null
+     */
     private Registration findByIdempotencyKey(String key) {
         return registrationMapper.selectOne(new LambdaQueryWrapper<Registration>()
                 .eq(Registration::getIdempotencyKey, key));
     }
 
+    /**
+     * 按报名记录查询关联电子票。
+     *
+     * @param registrationId 报名记录 ID
+     * @return 电子票；不存在时返回 null
+     */
     private Ticket findTicketByRegistration(Long registrationId) {
         return ticketMapper.selectOne(new LambdaQueryWrapper<Ticket>().eq(Ticket::getRegistrationId, registrationId));
     }
 
+    /**
+     * 按报名记录查询关联订单。
+     *
+     * @param registrationId 报名记录 ID
+     * @return 订单；不存在时返回 null
+     */
     private OrderEntity findOrderByRegistration(Long registrationId) {
         return orderMapper.selectOne(new LambdaQueryWrapper<OrderEntity>().eq(OrderEntity::getRegistrationId, registrationId));
     }
 
+    /**
+     * 事务提交后以数据库余票真值回写 Redis 余票缓存（不做增量调整）。
+     *
+     * @param ticketTypeId 票种 ID（null 时忽略）
+     */
     private void syncQuotaFromDb(Long ticketTypeId) {
         if (ticketTypeId == null) {
             return;
@@ -717,6 +1010,12 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * 字符串去空白，空白串视为 null。
+     *
+     * @param s 原始字符串
+     * @return 去空白后的字符串或 null
+     */
     private static String normalize(String s) {
         if (s == null) {
             return null;
@@ -725,6 +1024,13 @@ public class RegistrationService {
         return t.isEmpty() ? null : t;
     }
 
+    /**
+     * 报名校验通过后的上下文（活动、场次、票种）。
+     *
+     * @param event      活动
+     * @param session    场次
+     * @param ticketType 票种
+     */
     private record RegContext(Event event, EventSession session, TicketType ticketType) {
     }
 }

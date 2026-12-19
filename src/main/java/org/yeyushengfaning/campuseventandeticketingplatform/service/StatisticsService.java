@@ -64,12 +64,23 @@ public class StatisticsService {
     private final CheckinRecordMapper checkinRecordMapper;
     private final EventService eventService;
 
+    /**
+     * 统计组织者本人某个活动的整体数据：确认报名数、已核验数、到场率、候补数、名额汇总，
+     * 以及按场次和按票种的分项统计。
+     *
+     * @param organizerId 当前组织者用户 ID（用于归属校验）
+     * @param eventId     活动 ID
+     * @return 活动统计视图
+     * @throws org.yeyushengfaning.campuseventandeticketingplatform.common.BizException 活动不存在或不属于当前组织者时抛出
+     */
     public EventStatsView eventStats(Long organizerId, Long eventId) {
+        // 归属校验：不是本人活动直接拒绝
         Event event = eventService.getOwnedEvent(organizerId, eventId);
         List<EventSession> sessions = sessionMapper.selectList(new LambdaQueryWrapper<EventSession>()
                 .eq(EventSession::getEventId, eventId).orderByAsc(EventSession::getStartTime));
         long confirmed = registrationMapper.countConfirmedByEvent(eventId);
         long checkedIn = checkinRecordMapper.countByEvent(eventId);
+        // 到场率保留一位小数（0~100 的百分比数值），无确认报名时记 0
         double rate = confirmed == 0 ? 0.0 : Math.round(checkedIn * 1000.0 / confirmed) / 10.0;
         long waitlist = registrationMapper.countWaitlistByEvent(eventId);
 
@@ -82,6 +93,7 @@ public class StatisticsService {
             sessionStats.add(new SessionStatsView(s.getId(), s.getVenueId(), venue != null ? venue.getName() : null,
                     s.getStartTime(), s.getEndTime(),
                     registrationMapper.countConfirmedBySession(s.getId()), checkinRecordMapper.countBySession(s.getId())));
+            // 按票种汇总：确认数 + 总名额 / 剩余名额
             List<TicketType> types = ticketTypeMapper.selectList(new LambdaQueryWrapper<TicketType>()
                     .eq(TicketType::getSessionId, s.getId()).orderByAsc(TicketType::getId));
             for (TicketType t : types) {
@@ -98,6 +110,17 @@ public class StatisticsService {
                 waitlist, totalQuota, remaining, sessionStats, typeStats);
     }
 
+    /**
+     * 分页查询组织者本人活动的报名名单（姓名 / 学号 / 手机号脱敏后返回）。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @param status      报名状态筛选，可为空
+     * @param sessionId   场次筛选，可为空
+     * @param page        页码（从 1 开始）
+     * @param size        每页条数
+     * @return 脱敏后的报名名单分页结果
+     */
     public PageResult<OrganizerRegistrationView> listRegistrations(Long organizerId, Long eventId, String status,
                                                                    Long sessionId, int page, int size) {
         eventService.getOwnedEvent(organizerId, eventId);
@@ -111,6 +134,14 @@ public class StatisticsService {
         return new PageResult<>(views, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 导出组织者本人活动的报名 / 签到名单 CSV（UTF-8 带 BOM，Excel 可直接打开）。
+     * 名单中的姓名、学号、手机号均已脱敏；字段按 CSV 规则做转义。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @param response    HTTP 响应，直接写入 CSV 流与下载响应头
+     */
     public void exportRegistrationsCsv(Long organizerId, Long eventId, HttpServletResponse response) {
         Event event = eventService.getOwnedEvent(organizerId, eventId);
         List<Registration> regs = registrationMapper.selectList(new LambdaQueryWrapper<Registration>()
@@ -122,6 +153,7 @@ public class StatisticsService {
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         try {
             PrintWriter writer = response.getWriter();
+            // 写入 UTF-8 BOM，避免 Excel 打开中文乱码
             writer.write('\uFEFF');
             writer.println(String.join(",",
                     "报名号", "姓名", "学号(脱敏)", "手机号(脱敏)", "场次时间", "场地", "票种", "票种类型",
@@ -147,6 +179,11 @@ public class StatisticsService {
         }
     }
 
+    /**
+     * 运营后台数据总览：用户数与角色分布、活动数与发布/待审核数、报名总数、已核验总数。
+     *
+     * @return 平台总览视图
+     */
     public AdminOverviewView adminOverview() {
         long userCount = userMapper.selectCount(null);
         long participant = userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getRole, Enums.Role.PARTICIPANT.name()));
@@ -160,6 +197,13 @@ public class StatisticsService {
         return new AdminOverviewView(userCount, participant, organizer, verifier, events, published, pending, regs, checkedIn);
     }
 
+    /**
+     * 将报名实体拼装为组织者名单视图：关联场次、场地、票种、用户、电子票与订单，
+     * 并对姓名（昵称）、学号、手机号做脱敏。
+     *
+     * @param reg 报名实体
+     * @return 脱敏后的名单视图
+     */
     private OrganizerRegistrationView toOrganizerView(Registration reg) {
         EventSession session = sessionMapper.selectById(reg.getSessionId());
         Venue venue = session != null && session.getVenueId() != null ? venueMapper.selectById(session.getVenueId()) : null;
@@ -179,6 +223,9 @@ public class StatisticsService {
                 order != null ? order.getAmount() : null, reg.getCreatedAt());
     }
 
+    /**
+     * 把报名状态码转成 CSV 中的中文文案；未知状态原样返回。
+     */
     private static String statusText(String status) {
         if (status == null) {
             return "";
@@ -194,6 +241,9 @@ public class StatisticsService {
         };
     }
 
+    /**
+     * 把电子票状态码转成 CSV 中的中文文案；未知状态原样返回。
+     */
     private static String ticketStatusText(String status) {
         if (status == null) {
             return "";
@@ -206,6 +256,9 @@ public class StatisticsService {
         };
     }
 
+    /**
+     * CSV 字段转义：换行替换为空格，含逗号或双引号时用双引号包裹并把内部双引号翻倍。
+     */
     private static String csv(String s) {
         if (s == null) {
             return "";

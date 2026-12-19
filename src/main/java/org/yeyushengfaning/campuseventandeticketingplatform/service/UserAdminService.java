@@ -47,12 +47,22 @@ public class UserAdminService {
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
 
+    /**
+     * 分页查询用户列表，可按角色精确筛选、按关键词模糊匹配用户名 / 昵称 / 学号。
+     *
+     * @param role    角色筛选，可为空
+     * @param keyword 关键词，可为空
+     * @param page    页码（从 1 开始）
+     * @param size    每页条数
+     * @return 用户资料分页结果（按用户 ID 升序）
+     */
     public PageResult<UserView> listUsers(String role, String keyword, int page, int size) {
         LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<User>()
                 .eq(role != null && !role.isBlank(), User::getRole, role)
                 .orderByAsc(User::getId);
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.strip();
+            // 关键词在用户名、昵称、学号三列中任意匹配即可
             qw.and(w -> w.like(User::getUsername, kw).or().like(User::getNickname, kw).or().like(User::getStudentNo, kw));
         }
         Page<User> p = userMapper.selectPage(new Page<>(page, size), qw);
@@ -60,9 +70,18 @@ public class UserAdminService {
         return new PageResult<>(views, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 运营后台创建后台账号（组织者 / 核验员 / 管理员），不能创建参与者。
+     * 创建组织者账号时同步建立组织者资料记录（默认以昵称或用户名作为组织名称）。
+     *
+     * @param req 创建账号请求
+     * @return 新用户资料视图
+     * @throws BizException 角色非法或用户名 / 学号重复时抛出
+     */
     @Transactional
     public UserView createUser(CreateUserRequest req) {
         String role = req.role().strip().toUpperCase();
+        // 后台只能创建 ORGANIZER / VERIFIER / ADMIN，参与者只能自助注册
         if (!Enums.Role.ORGANIZER.name().equals(role) && !Enums.Role.VERIFIER.name().equals(role)
                 && !Enums.Role.ADMIN.name().equals(role)) {
             throw new BizException(ErrorCode.BAD_REQUEST, "通过后台创建的账号角色只能为 ORGANIZER、VERIFIER 或 ADMIN");
@@ -90,8 +109,10 @@ public class UserAdminService {
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
+            // 唯一索引兜底并发下的重复创建
             throw new BizException(ErrorCode.CONFLICT, "用户名或学号已存在");
         }
+        // 组织者账号需要额外建立组织者资料（机构名称、联系方式）
         if (Enums.Role.ORGANIZER.name().equals(role)) {
             OrganizerProfile profile = new OrganizerProfile();
             profile.setUserId(user.getId());
@@ -104,6 +125,16 @@ public class UserAdminService {
         return authService.toView(user);
     }
 
+    /**
+     * 调整用户角色；不能把当前登录的管理员自己降级为非 ADMIN。
+     * 若调整为组织者且尚无组织者资料，会补建一条默认资料。
+     *
+     * @param operatorId 当前操作的管理员用户 ID
+     * @param userId     被调整的用户 ID
+     * @param role       目标角色：PARTICIPANT / ORGANIZER / VERIFIER / ADMIN
+     * @return 更新后的用户资料视图
+     * @throws BizException 角色非法、用户不存在或试图降级自己时抛出
+     */
     @Transactional
     public UserView updateRole(Long operatorId, Long userId, String role) {
         String newRole = role.strip().toUpperCase();
@@ -121,6 +152,7 @@ public class UserAdminService {
         if (user == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "用户不存在");
         }
+        // 防止管理员把自己降级导致后台失去管理入口
         if (operatorId.equals(userId) && !Enums.Role.ADMIN.name().equals(newRole)) {
             throw new BizException(ErrorCode.BAD_REQUEST, "不能修改自己的运营角色");
         }
@@ -128,6 +160,7 @@ public class UserAdminService {
         user.setRole(newRole);
         user.setUpdatedAt(now);
         userMapper.updateById(user);
+        // 升为组织者时补齐组织者资料（幂等：已有资料则不重复创建）
         if (Enums.Role.ORGANIZER.name().equals(newRole) && organizerProfileMapper.selectCount(
                 new LambdaQueryWrapper<OrganizerProfile>().eq(OrganizerProfile::getUserId, userId)) == 0) {
             OrganizerProfile profile = new OrganizerProfile();
@@ -140,6 +173,16 @@ public class UserAdminService {
         return authService.toView(user);
     }
 
+    /**
+     * 启用或禁用用户；不能禁用当前登录的管理员自己。
+     * 被禁用用户的旧 JWT 会在后续鉴权时因账号非 ACTIVE 而失效。
+     *
+     * @param operatorId 当前操作的管理员用户 ID
+     * @param userId     被操作用户 ID
+     * @param status     目标状态：ACTIVE 正常 / DISABLED 禁用
+     * @return 更新后的用户资料视图
+     * @throws BizException 状态非法、用户不存在或试图禁用自己时抛出
+     */
     @Transactional
     public UserView updateStatus(Long operatorId, Long userId, String status) {
         String newStatus = status.strip().toUpperCase();
@@ -159,6 +202,14 @@ public class UserAdminService {
         return authService.toView(user);
     }
 
+    /**
+     * 分页查询核验员场次分配记录，可按核验员筛选，按分配记录 ID 倒序。
+     *
+     * @param verifierId 核验员用户 ID，可为空
+     * @param page       页码（从 1 开始）
+     * @param size       每页条数
+     * @return 分配记录分页结果
+     */
     public PageResult<StaffAssignmentView> listAssignments(Long verifierId, int page, int size) {
         LambdaQueryWrapper<StaffAssignment> qw = new LambdaQueryWrapper<StaffAssignment>()
                 .eq(verifierId != null, StaffAssignment::getVerifierId, verifierId)
@@ -168,6 +219,14 @@ public class UserAdminService {
         return new PageResult<>(views, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 将场次分配给核验员；目标用户必须是 VERIFIER 角色，场次必须存在，重复分配返回 409。
+     *
+     * @param adminId 执行分配的管理员用户 ID
+     * @param req     分配请求（核验员 ID、场次 ID）
+     * @return 新增的分配记录视图
+     * @throws BizException 核验员非法、场次不存在或重复分配时抛出
+     */
     @Transactional
     public StaffAssignmentView assignStaff(Long adminId, StaffAssignRequest req) {
         User verifier = userMapper.selectById(req.verifierId());
@@ -178,6 +237,7 @@ public class UserAdminService {
         if (session == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "场次不存在");
         }
+        // 先查重给出明确提示，唯一索引在并发下兜底
         if (staffAssignmentMapper.selectCount(new LambdaQueryWrapper<StaffAssignment>()
                 .eq(StaffAssignment::getVerifierId, req.verifierId())
                 .eq(StaffAssignment::getSessionId, req.sessionId())) > 0) {
@@ -196,6 +256,12 @@ public class UserAdminService {
         return toAssignmentView(a);
     }
 
+    /**
+     * 取消一条核验员场次分配记录。
+     *
+     * @param assignmentId 分配记录 ID
+     * @throws BizException 分配记录不存在时返回 NOT_FOUND
+     */
     @Transactional
     public void removeAssignment(Long assignmentId) {
         StaffAssignment a = staffAssignmentMapper.selectById(assignmentId);
@@ -205,6 +271,12 @@ public class UserAdminService {
         staffAssignmentMapper.deleteById(assignmentId);
     }
 
+    /**
+     * 将分配记录拼装为视图：补充核验员昵称、活动信息、场次时间与场地名称。
+     *
+     * @param a 分配记录实体
+     * @return 分配记录视图
+     */
     private StaffAssignmentView toAssignmentView(StaffAssignment a) {
         User verifier = userMapper.selectById(a.getVerifierId());
         EventSession session = sessionMapper.selectById(a.getSessionId());
@@ -217,6 +289,9 @@ public class UserAdminService {
                 venue != null ? venue.getName() : null);
     }
 
+    /**
+     * 去除首尾空白；空白字符串转成 null。
+     */
     private static String blankToNull(String s) {
         if (s == null) {
             return null;

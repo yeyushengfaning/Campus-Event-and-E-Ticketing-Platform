@@ -25,15 +25,28 @@ import java.util.Map;
 @Service
 public class QrCodeService {
 
+    /** 二维码内容固定前缀，用于识别是否为本平台电子票 */
     public static final String PREFIX = "CAMPUS-TICKET:";
     private static final String HMAC_ALGO = "HmacSHA256";
 
     private final byte[] secretBytes;
 
+    /**
+     * 注入并保存二维码签名密钥（来自配置 app.qr.secret）。
+     *
+     * @param secret HMAC 签名密钥
+     */
     public QrCodeService(@Value("${app.qr.secret}") String secret) {
         this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
     }
 
+    /**
+     * 对票号计算 HMAC-SHA256 签名，并以 URL 安全的 Base64（去掉末尾填充）编码返回。
+     *
+     * @param ticketNo 电子票号
+     * @return 签名字符串
+     * @throws IllegalStateException 签名算法不可用时抛出
+     */
     public String sign(String ticketNo) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGO);
@@ -60,10 +73,12 @@ public class QrCodeService {
             throw new BizException(ErrorCode.TICKET_INVALID);
         }
         String content = qrContent.strip();
+        // 校验固定前缀
         if (!content.startsWith(PREFIX)) {
             throw new BizException(ErrorCode.TICKET_INVALID, "二维码不是本平台的电子票");
         }
         String payload = content.substring(PREFIX.length());
+        // 票号与签名之间用最后一个 '.' 分隔（票号自身不含 '.'，签名是 Base64URL）
         int dot = payload.lastIndexOf('.');
         if (dot <= 0 || dot == payload.length() - 1) {
             throw new BizException(ErrorCode.TICKET_INVALID, "票码格式不正确");
@@ -71,6 +86,7 @@ public class QrCodeService {
         String ticketNo = payload.substring(0, dot);
         String sig = payload.substring(dot + 1);
         String expected = sign(ticketNo);
+        // 使用常量时间比较，降低签名被逐字节试探的风险
         boolean match = MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), sig.getBytes(StandardCharsets.UTF_8));
         if (!match) {
@@ -85,6 +101,7 @@ public class QrCodeService {
     public String qrImageDataUrl(String content) {
         try {
             QRCodeWriter writer = new QRCodeWriter();
+            // M 级纠错 + 1 模块留白，260x260 像素，适合手机屏幕展示与现场扫码
             Map<EncodeHintType, Object> hints = Map.of(
                     EncodeHintType.CHARACTER_SET, "UTF-8",
                     EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M,

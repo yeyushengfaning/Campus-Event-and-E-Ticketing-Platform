@@ -61,12 +61,26 @@ public class EventService {
 
     // ------------------------------------------------------------------ 参与者查询
 
+    /**
+     * 公开活动分页检索：只返回 PUBLISHED 状态的活动，支持关键词（标题 / 介绍 / 标签 / 地点）、
+     * 分类、标签与场次开始日期范围筛选，按发布时间与 ID 倒序。
+     *
+     * @param keyword  关键词，可为空
+     * @param category 分类，可为空
+     * @param tag      标签，可为空
+     * @param dateFrom 场次开始日期下限（含当天），可为空
+     * @param dateTo   场次开始日期上限（含当天），可为空
+     * @param page     页码（从 1 开始）
+     * @param size     每页条数
+     * @return 活动列表分页结果
+     */
     public PageResult<EventListItem> listPublished(String keyword, String category, String tag,
                                                   LocalDate dateFrom, LocalDate dateTo, int page, int size) {
         LambdaQueryWrapper<Event> qw = new LambdaQueryWrapper<Event>()
                 .eq(Event::getStatus, Enums.EventStatus.PUBLISHED.name());
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.strip();
+            // 关键词在标题、介绍、标签、地点中任意匹配
             qw.and(w -> w.like(Event::getTitle, kw).or().like(Event::getDescription, kw)
                     .or().like(Event::getTags, kw).or().like(Event::getLocation, kw));
         }
@@ -77,6 +91,7 @@ public class EventService {
             qw.like(Event::getTags, tag.strip());
         }
         if (dateFrom != null || dateTo != null) {
+            // 先按日期筛出符合条件的场次所属活动，再限制活动 ID 范围
             LambdaQueryWrapper<EventSession> sq = new LambdaQueryWrapper<>();
             if (dateFrom != null) {
                 sq.ge(EventSession::getStartTime, dateFrom.atStartOfDay());
@@ -97,14 +112,34 @@ public class EventService {
         return new PageResult<>(items, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 查询「已发布活动分类」字典（带 Redis 读缓存，写操作事务提交后失效）。
+     *
+     * @return 去重后的已发布活动分类列表
+     */
     public List<String> listPublishedCategories() {
         return cacheFacade.getOrLoad(cacheRules.eventCategories, "all", eventMapper::selectPublishedCategories);
     }
 
+    /**
+     * 查询公开活动详情（带 Redis 读缓存与防穿透 / 击穿 / 雪崩防护）。
+     * 活动不存在或未发布时抛出 1013，并由缓存门面写入短期负缓存。
+     *
+     * @param eventId 活动 ID
+     * @return 活动详情视图
+     * @throws BizException 活动不存在或不是 PUBLISHED 状态时返回 EVENT_NOT_AVAILABLE
+     */
     public EventDetailView getPublishedDetail(Long eventId) {
         return cacheFacade.getOrLoad(cacheRules.eventDetail, eventId, () -> loadPublishedDetailFromDb(eventId));
     }
 
+    /**
+     * 公开活动详情的数据库回源方法：校验活动存在且已发布，再组装完整详情。
+     *
+     * @param eventId 活动 ID
+     * @return 活动详情视图
+     * @throws BizException 活动不存在或未发布时返回 EVENT_NOT_AVAILABLE
+     */
     private EventDetailView loadPublishedDetailFromDb(Long eventId) {
         Event event = eventMapper.selectById(eventId);
         if (event == null || !Enums.EventStatus.PUBLISHED.name().equals(event.getStatus())) {
@@ -113,15 +148,35 @@ public class EventService {
         return buildDetail(event);
     }
 
+    /**
+     * 活动公开信息发生变化时，在事务提交后失效「活动详情」正 / 负缓存与「已发布分类」字典缓存。
+     *
+     * @param eventId 发生变化的活动 ID
+     */
     private void evictPublicEventCaches(Long eventId) {
         cacheFacade.evictAfterCommit(cacheRules.eventDetail, eventId);
         cacheFacade.evictAfterCommit(cacheRules.eventCategories, "all");
     }
 
+    /**
+     * 组织者查看本人活动详情（走归属校验，不读写缓存）。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @return 活动详情视图
+     * @throws BizException 活动不存在返回 NOT_FOUND；不属于当前组织者返回 FORBIDDEN
+     */
     public EventDetailView getDetailForOrganizer(Long organizerId, Long eventId) {
         return buildDetail(getOwnedEvent(organizerId, eventId));
     }
 
+    /**
+     * 运营管理员查看任意活动详情（不校验归属，不读写缓存）。
+     *
+     * @param eventId 活动 ID
+     * @return 活动详情视图
+     * @throws BizException 活动不存在时返回 NOT_FOUND
+     */
     public EventDetailView getDetailForAdmin(Long eventId) {
         Event event = eventMapper.selectById(eventId);
         if (event == null) {
@@ -132,6 +187,16 @@ public class EventService {
 
     // ------------------------------------------------------------------ 组织者管理
 
+    /**
+     * 分页查询组织者本人名下的活动列表，可按状态筛选、按标题模糊搜索，按创建时间倒序。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param status      活动状态筛选，可为空
+     * @param keyword     标题关键词，可为空
+     * @param page        页码（从 1 开始）
+     * @param size        每页条数
+     * @return 活动列表分页结果
+     */
     public PageResult<EventListItem> listOrganizerEvents(Long organizerId, String status, String keyword, int page, int size) {
         LambdaQueryWrapper<Event> qw = new LambdaQueryWrapper<Event>()
                 .eq(Event::getOrganizerId, organizerId)
@@ -143,6 +208,13 @@ public class EventService {
         return new PageResult<>(items, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 组织者新建活动，初始状态为 PENDING_REVIEW（待审核），不会立即公开。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param req         活动保存请求
+     * @return 新建活动的详情视图
+     */
     @Transactional
     public EventDetailView createEvent(Long organizerId, EventSaveRequest req) {
         Event event = new Event();
@@ -154,6 +226,7 @@ public class EventService {
         event.setDescription(blankToNull(req.description()));
         event.setNotice(blankToNull(req.notice()));
         event.setOrganizerId(organizerId);
+        // 新建活动统一进入待审核，由运营审核通过后才变为 PUBLISHED
         event.setStatus(Enums.EventStatus.PENDING_REVIEW.name());
         LocalDateTime now = LocalDateTime.now();
         event.setCreatedAt(now);
@@ -162,12 +235,28 @@ public class EventService {
         return buildDetail(event);
     }
 
+    /**
+     * 编辑本人活动信息：
+     * <ul>
+     *   <li>已结束活动不可修改；</li>
+     *   <li>已驳回活动修改后自动重新进入待审核，并清空驳回原因与审核信息；</li>
+     *   <li>已发布 / 已下架活动修改会通知已确认报名用户；</li>
+     *   <li>事务提交后失效公开详情与分类字典缓存。</li>
+     * </ul>
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @param req         活动保存请求
+     * @return 更新后的活动详情视图
+     * @throws BizException 活动不属于当前组织者、活动已结束等时抛出
+     */
     @Transactional
     public EventDetailView updateEvent(Long organizerId, Long eventId, EventSaveRequest req) {
         Event event = getOwnedEvent(organizerId, eventId);
         if (Enums.EventStatus.FINISHED.name().equals(event.getStatus())) {
             throw new BizException(ErrorCode.CONFLICT, "活动已结束，不能修改");
         }
+        // 记录修改前状态，用于决定是否需要通知已确认用户、是否自动重新提交审核
         boolean wasPublishedOrOffline = Enums.EventStatus.PUBLISHED.name().equals(event.getStatus())
                 || Enums.EventStatus.OFFLINE.name().equals(event.getStatus());
         boolean wasRejected = Enums.EventStatus.REJECTED.name().equals(event.getStatus());
@@ -179,6 +268,7 @@ public class EventService {
         event.setDescription(blankToNull(req.description()));
         event.setNotice(blankToNull(req.notice()));
         if (wasRejected) {
+            // 驳回后修改视为重新提交，回到待审核并清理上次审核痕迹
             event.setStatus(Enums.EventStatus.PENDING_REVIEW.name());
             event.setRejectReason(null);
             event.setReviewedBy(null);
@@ -194,6 +284,15 @@ public class EventService {
         return buildDetail(eventMapper.selectById(eventId));
     }
 
+    /**
+     * 组织者提交活动审核：校验活动未发布、未结束且已配置至少一个场次和一个票种，
+     * 然后将状态置为 PENDING_REVIEW，清空历史驳回 / 审核信息，并失效公开缓存。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @return 提交后的活动详情视图
+     * @throws BizException 活动状态不允许提交或未配置场次 / 票种时抛出
+     */
     @Transactional
     public EventDetailView submitEvent(Long organizerId, Long eventId) {
         Event event = getOwnedEvent(organizerId, eventId);
@@ -223,6 +322,15 @@ public class EventService {
         return buildDetail(event);
     }
 
+    /**
+     * 组织者下架本人已发布的活动：状态置为 OFFLINE，通知已确认报名用户，并失效公开缓存。
+     * 下架不自动退票与回补名额。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @return 下架后的活动详情视图
+     * @throws BizException 活动不属于当前组织者或不是已发布状态时抛出
+     */
     @Transactional
     public EventDetailView offlineByOrganizer(Long organizerId, Long eventId) {
         Event event = getOwnedEvent(organizerId, eventId);
@@ -238,6 +346,14 @@ public class EventService {
         return buildDetail(event);
     }
 
+    /**
+     * 组织者向本人活动中所有已确认报名用户发送自定义变更通知。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @param req         通知请求（标题、内容）
+     * @return 实际发送的通知条数
+     */
     @Transactional
     public int notifyParticipants(Long organizerId, Long eventId, NotifyRequest req) {
         Event event = getOwnedEvent(organizerId, eventId);
@@ -251,6 +367,13 @@ public class EventService {
         return regs.size();
     }
 
+    /**
+     * 向活动的所有已确认报名用户发送活动变更类站内通知（供其他服务复用）。
+     *
+     * @param eventId 活动 ID
+     * @param title   通知标题
+     * @param content 通知正文
+     */
     public void notifyConfirmedUsers(Long eventId, String title, String content) {
         List<Registration> regs = registrationMapper.selectList(new LambdaQueryWrapper<Registration>()
                 .eq(Registration::getEventId, eventId)
@@ -262,6 +385,15 @@ public class EventService {
 
     // ------------------------------------------------------------------ 运营审核
 
+    /**
+     * 运营后台分页查询全部活动，可按状态筛选、按标题模糊搜索，按创建时间倒序。
+     *
+     * @param status  活动状态筛选，可为空
+     * @param keyword 标题关键词，可为空
+     * @param page    页码（从 1 开始）
+     * @param size    每页条数
+     * @return 活动列表分页结果
+     */
     public PageResult<EventListItem> listAllForAdmin(String status, String keyword, int page, int size) {
         LambdaQueryWrapper<Event> qw = new LambdaQueryWrapper<Event>()
                 .eq(status != null && !status.isBlank(), Event::getStatus, status)
@@ -272,6 +404,19 @@ public class EventService {
         return new PageResult<>(items, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
+    /**
+     * 运营审核活动（仅 PENDING_REVIEW 状态可审核）：
+     * <ul>
+     *   <li>通过：状态置为 PUBLISHED 并记录发布时间，通知组织者；提交后失效公开缓存并把活动 ID 加入布隆过滤器；</li>
+     *   <li>驳回：必须填写原因，状态置为 REJECTED 并保存原因，通知组织者。</li>
+     * </ul>
+     *
+     * @param adminId 当前管理员用户 ID
+     * @param eventId 活动 ID
+     * @param req     审核请求（是否通过、驳回原因）
+     * @return 审核后的活动详情视图
+     * @throws BizException 活动不存在、状态不是待审核或驳回未填原因时抛出
+     */
     @Transactional
     public EventDetailView review(Long adminId, Long eventId, ReviewRequest req) {
         Event event = eventMapper.selectById(eventId);
@@ -303,13 +448,22 @@ public class EventService {
                     "你提交的活动「" + event.getTitle() + "」未通过审核，原因：" + event.getRejectReason()
                             + "。请修改后重新提交审核。", event.getId());
         }
+        // 审核结果会影响公开可见性：提交后失效详情正 / 负缓存与分类字典
         evictPublicEventCaches(eventId);
         if (Boolean.TRUE.equals(req.approved())) {
+            // 审核通过是活动重新进入公开集合的入口，即时加入布隆过滤器
             cacheFacade.addToBloom(cacheRules.eventDetail, eventId);
         }
         return buildDetail(event);
     }
 
+    /**
+     * 运营管理员下架已发布活动：状态置为 OFFLINE，通知已确认报名用户与活动组织者，并失效公开缓存。
+     *
+     * @param eventId 活动 ID
+     * @return 下架后的活动详情视图
+     * @throws BizException 活动不存在或不是已发布状态时抛出
+     */
     @Transactional
     public EventDetailView offlineByAdmin(Long eventId) {
         Event event = eventMapper.selectById(eventId);
@@ -346,6 +500,7 @@ public class EventService {
         Event event = eventMapper.selectById(session.getEventId());
         Venue venue = session.getVenueId() != null ? venueMapper.selectById(session.getVenueId()) : null;
         LocalDateTime now = LocalDateTime.now();
+        // 可报名条件：活动已发布、场次与票种均 ACTIVE、未过报名截止与开场时间
         boolean open = event != null && Enums.EventStatus.PUBLISHED.name().equals(event.getStatus())
                 && "ACTIVE".equals(session.getStatus())
                 && "ACTIVE".equals(tt.getStatus())
@@ -362,6 +517,14 @@ public class EventService {
 
     // ------------------------------------------------------------------ 通用
 
+    /**
+     * 查询活动并校验归属：活动不存在返回 404，不属于当前组织者返回 403。
+     *
+     * @param organizerId 当前组织者用户 ID
+     * @param eventId     活动 ID
+     * @return 活动实体
+     * @throws BizException 活动不存在返回 NOT_FOUND；不属于当前组织者返回 FORBIDDEN
+     */
     public Event getOwnedEvent(Long organizerId, Long eventId) {
         Event event = eventMapper.selectById(eventId);
         if (event == null) {
@@ -373,6 +536,12 @@ public class EventService {
         return event;
     }
 
+    /**
+     * 将场次实体组装为场次视图：补充场地名称 / 位置 / 容量以及该场次下的全部票种。
+     *
+     * @param session 场次实体
+     * @return 场次视图
+     */
     public SessionView buildSessionView(EventSession session) {
         Venue venue = session.getVenueId() != null ? venueMapper.selectById(session.getVenueId()) : null;
         List<TicketType> ticketTypes = ticketTypeMapper.selectList(new LambdaQueryWrapper<TicketType>()
@@ -387,6 +556,13 @@ public class EventService {
                 session.getStartTime(), session.getEndTime(), session.getRegistrationDeadline(), session.getStatus(), typeViews);
     }
 
+    /**
+     * 组装活动列表项视图：补充组织者昵称 / 组织名称，并汇总场次最早开始 / 最晚结束时间、
+     * 最低票价、总名额与剩余名额、场次数量。不参与读缓存，实时反映数据库数据。
+     *
+     * @param e 活动实体
+     * @return 活动列表项视图
+     */
     private EventListItem buildListItem(Event e) {
         User organizer = userMapper.selectById(e.getOrganizerId());
         OrganizerProfile profile = organizerProfileMapper.selectOne(
@@ -425,6 +601,13 @@ public class EventService {
                 e.getRejectReason(), earliest, latest, minPrice, totalQuota, remaining, sessions.size(), e.getCreatedAt());
     }
 
+    /**
+     * 组装活动详情视图：补充组织者昵称 / 组织名称 / 联系方式，以及按开始时间排序的全部场次视图。
+     * 该结果是公开详情读缓存所缓存的整份 JSON。
+     *
+     * @param e 活动实体
+     * @return 活动详情视图
+     */
     private EventDetailView buildDetail(Event e) {
         User organizer = userMapper.selectById(e.getOrganizerId());
         OrganizerProfile profile = organizerProfileMapper.selectOne(
@@ -440,6 +623,9 @@ public class EventService {
                 e.getCreatedAt(), e.getUpdatedAt(), sessionViews);
     }
 
+    /**
+     * 去除首尾空白；空白字符串转成 null。
+     */
     private static String blankToNull(String s) {
         if (s == null) {
             return null;
