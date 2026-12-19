@@ -99,10 +99,10 @@ const loginRef = ref<FormInstance>()
 const regRef = ref<FormInstance>()
 
 const demoAccounts = [
-  { username: 'student3', label: '参与者', color: '#4f46e5' },
-  { username: 'organizer1', label: '组织者', color: '#0d9488' },
-  { username: 'verifier1', label: '核验员', color: '#d97706' },
-  { username: 'admin', label: '管理员', color: '#db2777' }
+  { username: 'student3', label: '参与者', color: '#7b6cd9' },
+  { username: 'organizer1', label: '组织者', color: '#2e9c74' },
+  { username: 'verifier1', label: '核验员', color: '#c28a2b' },
+  { username: 'admin', label: '管理员', color: '#d9636b' }
 ]
 
 const loginForm = reactive({ username: '', password: '' })
@@ -184,23 +184,43 @@ async function doRegister() {
 .login-page {
   min-height: 100vh;
   display: flex;
-  background: #f4f5fb;
+  background:
+    radial-gradient(900px 500px at 100% 0%, rgba(217, 207, 247, 0.45), transparent 62%),
+    radial-gradient(700px 460px at 0% 100%, rgba(255, 201, 184, 0.32), transparent 60%),
+    var(--bg);
 }
 
 .hero {
   flex: 1.05;
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 42px 42px 0;
   background:
-    radial-gradient(900px 500px at 85% 10%, rgba(139, 92, 246, 0.45), transparent 60%),
-    radial-gradient(700px 500px at 10% 95%, rgba(56, 189, 248, 0.22), transparent 60%),
-    linear-gradient(150deg, #1e1b4b 0%, #312e81 55%, #4338ca 100%);
-  color: #fff;
+    radial-gradient(520px 320px at 88% 6%, rgba(255, 201, 184, 0.85), transparent 65%),
+    radial-gradient(460px 340px at 6% 96%, rgba(189, 229, 211, 0.8), transparent 65%),
+    linear-gradient(150deg, #f1ebff 0%, #f7efff 48%, #fff3ec 100%);
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 48px 56px;
 }
 
+.hero::after {
+  content: '🎓';
+  position: absolute;
+  right: -18px;
+  bottom: -24px;
+  font-size: 190px;
+  line-height: 1;
+  opacity: 0.16;
+  transform: rotate(-8deg);
+  pointer-events: none;
+}
+
 .hero-inner {
+  position: relative;
+  z-index: 1;
   max-width: 520px;
 }
 
@@ -212,37 +232,40 @@ async function doRegister() {
 }
 
 .hero-mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  background: #fff;
-  color: #4338ca;
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #8f80e6, #b7a8f5);
+  color: #fff;
   display: grid;
   place-items: center;
   font-weight: 800;
-  font-size: 22px;
+  font-size: 23px;
+  box-shadow: 0 10px 22px rgba(123, 108, 217, 0.32);
 }
 
 .hero-brand b {
   display: block;
   font-size: 19px;
+  color: var(--ink);
 }
 
 .hero-brand small {
   font-size: 12px;
-  color: #c7d2fe;
+  color: var(--muted);
 }
 
 .hero h1 {
   font-size: 38px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.28;
   letter-spacing: -0.01em;
+  color: var(--ink);
 }
 
 .hero-desc {
   margin-top: 18px;
-  color: #c7d2fe;
+  color: var(--ink-2);
   font-size: 15px;
   line-height: 1.8;
 }
@@ -253,40 +276,54 @@ async function doRegister() {
   margin: 34px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .hero-points li {
   display: flex;
   gap: 12px;
   align-items: flex-start;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 20px rgba(123, 108, 217, 0.08);
 }
 
 .hero-points li > span {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.12);
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--brand-soft);
   display: grid;
   place-items: center;
-  font-size: 18px;
+  font-size: 19px;
   flex-shrink: 0;
+}
+
+.hero-points li:nth-child(2) > span {
+  background: var(--mint-soft);
+}
+
+.hero-points li:nth-child(3) > span {
+  background: var(--peach-soft);
 }
 
 .hero-points b {
   display: block;
   font-size: 14px;
+  color: var(--ink);
 }
 
 .hero-points small {
-  color: #a5b4fc;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .hero-foot {
-  margin-top: 48px;
+  margin-top: 44px;
   font-size: 12px;
-  color: #a5b4fc;
+  color: var(--muted);
 }
 
 .panel {
@@ -300,16 +337,17 @@ async function doRegister() {
 .panel-card {
   width: 100%;
   max-width: 470px;
-  background: #fff;
-  border-radius: 22px;
+  background: var(--card);
+  border: 1px solid rgba(123, 108, 217, 0.08);
+  border-radius: 28px;
   box-shadow: var(--shadow-lg);
   padding: 30px 32px 28px;
 }
 
 .tabs {
   display: flex;
-  background: #f3f4f6;
-  border-radius: 12px;
+  background: #f6f2fc;
+  border-radius: 999px;
   padding: 4px;
   margin-bottom: 22px;
 }
@@ -319,7 +357,7 @@ async function doRegister() {
   border: none;
   background: transparent;
   padding: 9px 0;
-  border-radius: 9px;
+  border-radius: 999px;
   font-weight: 700;
   font-size: 14px;
   color: var(--muted);
@@ -330,17 +368,22 @@ async function doRegister() {
 .tabs button.active {
   background: #fff;
   color: var(--brand-dark);
-  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08);
+  box-shadow: 0 4px 12px rgba(123, 108, 217, 0.16);
 }
 
 .submit-btn {
   width: 100%;
-  height: 46px;
+  height: 48px;
   font-size: 15px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #8b7ce2, #6d5fd0);
   border: none;
   margin-top: 4px;
+  box-shadow: 0 10px 22px rgba(123, 108, 217, 0.3);
+}
+
+.submit-btn:hover {
+  background: linear-gradient(135deg, #8172dc, #6253c6);
 }
 
 .form-grid {
@@ -351,9 +394,9 @@ async function doRegister() {
 
 .reg-tip {
   font-size: 12px;
-  color: var(--muted);
-  background: #f8f9fc;
-  border-radius: 10px;
+  color: var(--ink-2);
+  background: var(--brand-soft);
+  border-radius: 14px;
   padding: 9px 12px;
   margin-bottom: 14px;
   line-height: 1.6;
@@ -372,10 +415,10 @@ async function doRegister() {
 }
 
 .demo-title code {
-  background: #f3f4f6;
-  border-radius: 5px;
-  padding: 1px 5px;
-  color: var(--ink);
+  background: #f6f2fc;
+  border-radius: 6px;
+  padding: 1px 6px;
+  color: var(--ink-2);
 }
 
 .demo-list {
@@ -388,10 +431,10 @@ async function doRegister() {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: #fdfbff;
   cursor: pointer;
   font-size: 12px;
   color: var(--ink-2);
@@ -399,14 +442,15 @@ async function doRegister() {
 }
 
 .demo-btn:hover {
-  border-color: #c7d2fe;
-  background: #f8f9ff;
+  border-color: rgba(123, 108, 217, 0.4);
+  background: var(--brand-soft);
+  transform: translateY(-1px);
 }
 
 .demo-role {
   color: #fff;
-  border-radius: 6px;
-  padding: 1px 7px;
+  border-radius: 999px;
+  padding: 2px 8px;
   font-size: 11px;
   font-weight: 700;
 }
@@ -416,7 +460,11 @@ async function doRegister() {
     flex-direction: column;
   }
   .hero {
+    border-radius: 0 0 32px 32px;
     padding: 30px 24px;
+  }
+  .hero::after {
+    font-size: 120px;
   }
   .hero h1 {
     font-size: 26px;
@@ -433,6 +481,7 @@ async function doRegister() {
   }
   .panel-card {
     padding: 24px 20px;
+    border-radius: 24px;
   }
   .form-grid {
     grid-template-columns: 1fr;

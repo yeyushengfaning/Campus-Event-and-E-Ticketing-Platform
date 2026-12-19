@@ -157,15 +157,15 @@ async function doLogout() {
   gap: 9px;
   padding: 4px 10px 4px 5px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: #fff;
+  border: 1px solid rgba(123, 108, 217, 0.14);
+  background: rgba(255, 255, 255, 0.86);
   cursor: pointer;
   transition: all 0.18s;
 }
 
 .user-btn:hover {
-  border-color: #c7d2fe;
-  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.12);
+  border-color: rgba(123, 108, 217, 0.32);
+  box-shadow: 0 6px 16px rgba(123, 108, 217, 0.14);
 }
 
 .avatar-img,
@@ -180,8 +180,8 @@ async function doLogout() {
 .avatar-fallback {
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #4f46e5, #8b5cf6);
-  color: #fff;
+  background: linear-gradient(135deg, #ffc9b8, #d9cff7);
+  color: #4a3c6b;
   font-weight: 700;
   font-size: 13px;
 }
@@ -225,7 +225,7 @@ async function doLogout() {
 .avatar-big {
   width: 70px;
   height: 70px;
-  border-radius: 22px;
+  border-radius: 24px;
   object-fit: cover;
   display: block;
 }
@@ -233,8 +233,8 @@ async function doLogout() {
 .avatar-fallback-big {
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #4f46e5, #8b5cf6);
-  color: #fff;
+  background: linear-gradient(135deg, #ffc9b8, #d9cff7);
+  color: #4a3c6b;
   font-size: 28px;
   font-weight: 800;
 }

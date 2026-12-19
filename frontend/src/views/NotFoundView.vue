@@ -15,18 +15,25 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: var(--bg);
+  background: transparent;
   text-align: center;
   padding: 24px;
 }
 .nf-code {
-  font-size: 86px;
+  font-size: 92px;
   font-weight: 900;
   line-height: 1;
-  background: linear-gradient(135deg, #4f46e5, #a855f7);
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #9c90e6, #e08b7a 70%, #f0b27a);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 10px 20px rgba(123, 108, 217, 0.18));
+}
+.nf h2 {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ink);
 }
 .nf p {
   color: var(--muted);

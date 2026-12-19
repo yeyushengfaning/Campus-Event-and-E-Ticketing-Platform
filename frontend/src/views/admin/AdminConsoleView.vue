@@ -15,24 +15,36 @@
       <div v-loading="overviewLoading">
         <div class="stat-grid">
           <div class="stat-card indigo">
-            <div class="stat-label">平台用户</div>
+            <div class="stat-top">
+              <span class="stat-ico">👥</span>
+              <div class="stat-label">平台用户</div>
+            </div>
             <div class="stat-num">{{ overview?.userCount ?? '—' }}</div>
             <div class="stat-sub">参与者 {{ overview?.participantCount ?? 0 }} · 组织者 {{ overview?.organizerCount ?? 0 }} · 核验员 {{ overview?.verifierCount ?? 0 }}</div>
           </div>
           <div class="stat-card emerald">
-            <div class="stat-label">活动总数</div>
+            <div class="stat-top">
+              <span class="stat-ico">📅</span>
+              <div class="stat-label">活动总数</div>
+            </div>
             <div class="stat-num">{{ overview?.eventCount ?? '—' }}</div>
             <div class="stat-sub">已发布 {{ overview?.publishedEventCount ?? 0 }} 场</div>
           </div>
           <div class="stat-card amber">
-            <div class="stat-label">待审核活动</div>
+            <div class="stat-top">
+              <span class="stat-ico">⏳</span>
+              <div class="stat-label">待审核活动</div>
+            </div>
             <div class="stat-num">{{ overview?.pendingReviewCount ?? '—' }}</div>
             <div class="stat-sub">
               <el-link type="warning" :underline="false" @click="goTab('events')">前往审核 →</el-link>
             </div>
           </div>
           <div class="stat-card rose">
-            <div class="stat-label">报名总数</div>
+            <div class="stat-top">
+              <span class="stat-ico">🎫</span>
+              <div class="stat-label">报名总数</div>
+            </div>
             <div class="stat-num">{{ overview?.registrationCount ?? '—' }}</div>
             <div class="stat-sub">已核验入场 {{ overview?.checkedInCount ?? 0 }} 人次</div>
           </div>
@@ -1173,42 +1185,65 @@ onMounted(() => {
 }
 
 .stat-card {
-  border-radius: 16px;
-  padding: 20px;
-  color: #fff;
+  border-radius: 24px;
+  padding: 20px 22px;
+  color: var(--ink);
   box-shadow: var(--shadow);
+  border: 1px solid rgba(123, 108, 217, 0.08);
+  background: #fff;
   position: relative;
   overflow: hidden;
 }
 
-.stat-card.indigo { background: linear-gradient(135deg, #4f46e5, #7c3aed); }
-.stat-card.emerald { background: linear-gradient(135deg, #059669, #10b981); }
-.stat-card.amber { background: linear-gradient(135deg, #d97706, #f59e0b); }
-.stat-card.rose { background: linear-gradient(135deg, #e11d48, #f43f5e); }
+.stat-card.indigo { background: linear-gradient(135deg, #f3efff, #e9e2ff); }
+.stat-card.emerald { background: linear-gradient(135deg, #edfaf4, #dff4ea); }
+.stat-card.amber { background: linear-gradient(135deg, #fffbee, #fff1d6); }
+.stat-card.rose { background: linear-gradient(135deg, #fff3ee, #ffe7e4); }
+
+.stat-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.stat-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.78);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  box-shadow: 0 4px 10px rgba(61, 53, 80, 0.06);
+  flex: none;
+}
 
 .stat-label {
   font-size: 13px;
-  opacity: 0.88;
-  font-weight: 600;
+  color: #6b6382;
+  font-weight: 700;
 }
 
 .stat-num {
   font-size: 34px;
   font-weight: 800;
   line-height: 1.25;
-  margin: 4px 0;
+  margin: 2px 0;
   letter-spacing: -0.02em;
+  color: var(--ink);
 }
 
 .stat-sub {
   font-size: 12px;
-  opacity: 0.92;
+  color: var(--muted);
 }
 
 .stat-card :deep(.el-link) {
-  color: #fff !important;
+  color: var(--brand) !important;
   font-size: 12px;
-  text-decoration: underline;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .quick-grid {
@@ -1219,9 +1254,9 @@ onMounted(() => {
 
 .quick-item {
   text-align: left;
-  border: 1px solid var(--line);
-  background: #fafbff;
-  border-radius: 14px;
+  border: 1px solid rgba(123, 108, 217, 0.1);
+  background: #fdfbff;
+  border-radius: 18px;
   padding: 14px 16px;
   cursor: pointer;
   display: flex;
@@ -1232,15 +1267,27 @@ onMounted(() => {
 }
 
 .quick-item:hover {
-  border-color: #c7d2fe;
-  background: #eef2ff;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.12);
+  border-color: rgba(123, 108, 217, 0.28);
+  background: #f8f5ff;
+  transform: translateY(-3px);
+  box-shadow: 0 12px 26px rgba(123, 108, 217, 0.14);
 }
 
 .quick-emoji {
-  font-size: 22px;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: #f4f0ff;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  margin-bottom: 4px;
 }
+
+.quick-item:nth-child(4n + 1) .quick-emoji { background: #fff3ec; }
+.quick-item:nth-child(4n + 2) .quick-emoji { background: #e9f8f1; }
+.quick-item:nth-child(4n + 3) .quick-emoji { background: #fff8e1; }
+.quick-item:nth-child(4n + 4) .quick-emoji { background: #eef4ff; }
 
 .quick-name {
   font-weight: 700;
@@ -1264,17 +1311,17 @@ onMounted(() => {
 }
 
 .reject-text {
-  color: #b91c1c;
+  color: #b84a52;
   margin-top: 4px;
   line-height: 1.5;
   word-break: break-word;
 }
 
 .reject-box {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #991b1b;
-  border-radius: 10px;
+  background: #fff1f1;
+  border: 1px solid #f4cdd0;
+  color: #b84a52;
+  border-radius: 14px;
   padding: 8px 12px;
   font-size: 12px;
   margin: 10px 0;
@@ -1313,8 +1360,8 @@ onMounted(() => {
   color: var(--ink-2);
   white-space: pre-wrap;
   line-height: 1.7;
-  background: #f9fafb;
-  border-radius: 10px;
+  background: #fbf9fe;
+  border-radius: 14px;
   padding: 10px 12px;
 }
 
@@ -1325,10 +1372,10 @@ onMounted(() => {
 }
 
 .session-item {
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid rgba(123, 108, 217, 0.14);
+  border-radius: 16px;
   padding: 10px 12px;
-  background: #fcfcff;
+  background: #fdfbff;
 }
 
 .ticket-chips {
@@ -1345,8 +1392,8 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.delta.up { color: #059669; }
-.delta.down { color: #dc2626; }
+.delta.up { color: var(--ok); }
+.delta.down { color: var(--danger); }
 
 @media (max-width: 960px) {
   .stat-grid {

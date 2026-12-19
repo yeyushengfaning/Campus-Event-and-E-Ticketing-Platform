@@ -6,7 +6,7 @@
 
     <template v-if="event">
       <!-- 头图 -->
-      <section class="banner card" :style="bannerStyle">
+      <section class="banner card" :class="{ 'has-cover': !!event.coverUrl }" :style="bannerStyle">
         <img v-if="event.coverUrl" :src="event.coverUrl" class="banner-img" :alt="event.title" />
         <div class="banner-inner">
           <div class="row wrap" style="gap: 8px">
@@ -75,7 +75,7 @@
                       <span v-else-if="t.remainingQuota / t.totalQuota <= 0.15" class="chip amber">名额紧张</span>
                     </div>
                     <div class="soft tiny" style="margin-top: 6px">
-                      每人限购 {{ t.maxPerUser }} 张 · 剩余 <b :style="{ color: t.remainingQuota > 0 ? '#059669' : '#dc2626' }">{{ Math.max(t.remainingQuota, 0) }}</b> / {{ t.totalQuota }}
+                      每人限购 {{ t.maxPerUser }} 张 · 剩余 <b :style="{ color: t.remainingQuota > 0 ? '#2e9c74' : '#d9636b' }">{{ Math.max(t.remainingQuota, 0) }}</b> / {{ t.totalQuota }}
                     </div>
                     <div class="mini-bar"><i :style="{ width: Math.max(0, Math.round(t.remainingQuota / t.totalQuota * 100)) + '%' }" :class="{ low: t.remainingQuota / t.totalQuota <= 0.15 }" /></div>
                   </div>
@@ -190,7 +190,7 @@
           </div>
           <div class="row-between">
             <span class="soft">支付截止</span>
-            <b style="color: #d97706">{{ fmtTime(result.orderExpireAt) }}</b>
+            <b style="color: #c28a2b">{{ fmtTime(result.orderExpireAt) }}</b>
           </div>
         </div>
         <div class="soft tiny" style="margin-top: 12px">名额已为你暂时锁定，请在截止时间前完成支付；超时订单将自动取消并释放名额。</div>
@@ -234,7 +234,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, User, Phone, Location, MagicStick } from '@element-plus/icons-vue'
 import { eventApi, regApi } from '@/api'
 import type { EventDetailView, SessionView, TicketTypeView } from '@/api/types'
-import { categoryColor, categoryEmoji, fmtRange, fmtTime, money, tagsOf, uid } from '@/utils/format'
+import { categoryEmoji, fmtRange, fmtTime, money, tagsOf, uid } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -267,7 +267,19 @@ const result = reactive<ResultState>({
   registrationId: null, position: 0, paying: false
 })
 
-const bannerStyle = computed(() => ({ background: event.value?.coverUrl ? '#1e1b4b' : categoryColor(event.value?.category) }))
+const BANNER_PALETTES: Record<string, string> = {
+  讲座: 'linear-gradient(120deg, #e6f4fb, #e5f7ef)',
+  演出: 'linear-gradient(120deg, #fff1e6, #ffe4dc 55%, #fff4d9)',
+  竞赛: 'linear-gradient(120deg, #f1ecff, #ffebe4)',
+  社团: 'linear-gradient(120deg, #fff8e1, #ffefe6)',
+  体育: 'linear-gradient(120deg, #e9f8f1, #e6f4fb)'
+}
+
+const bannerStyle = computed(() => ({
+  background: event.value?.coverUrl
+    ? '#4a3c6b'
+    : (BANNER_PALETTES[event.value?.category || ''] || 'linear-gradient(120deg, #f1ecff, #fff1e6)')
+}))
 const resultTitle = computed(() => {
   if (result.kind === 'ticket') return '电子票'
   if (result.kind === 'order') return '确认订单'
@@ -388,15 +400,21 @@ onMounted(load)
 
 <style scoped>
 .back-row {
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .banner {
   position: relative;
   overflow: hidden;
-  color: #fff;
-  min-height: 190px;
-  border: none;
+  color: var(--ink);
+  min-height: 200px;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 18px 42px rgba(123, 108, 217, 0.14);
+}
+
+.banner.has-cover {
+  color: #ffffff;
 }
 
 .banner-img {
@@ -410,33 +428,51 @@ onMounted(load)
 
 .banner-inner {
   position: relative;
-  padding: 30px 32px 28px;
-  background: linear-gradient(180deg, rgba(15, 15, 40, 0.05), rgba(15, 15, 40, 0.35));
+  padding: 34px 34px 30px;
+  background: transparent;
+}
+
+.banner.has-cover .banner-inner {
+  background: linear-gradient(180deg, rgba(36, 30, 68, 0.25), rgba(36, 30, 68, 0.62));
 }
 
 .banner-chip {
   display: inline-block;
-  padding: 3px 12px;
+  padding: 4px 13px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.82);
+  color: #6b5fc7;
   font-size: 12px;
   font-weight: 700;
-  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 12px rgba(61, 53, 80, 0.08);
 }
 
 .banner-chip.danger {
-  background: #dc2626;
+  background: #ffe9ea;
+  color: #c95d66;
 }
 
 .banner-chip.dark {
-  background: rgba(17, 24, 39, 0.7);
+  background: rgba(61, 53, 80, 0.72);
+  color: #ffffff;
+}
+
+.banner.has-cover .banner-chip {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  box-shadow: none;
+  backdrop-filter: blur(4px);
 }
 
 .banner h1 {
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 800;
-  margin-top: 12px;
+  margin-top: 14px;
   max-width: 820px;
+  color: inherit;
+}
+
+.banner.has-cover h1 {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
 }
 
@@ -446,6 +482,10 @@ onMounted(load)
   flex-wrap: wrap;
   margin-top: 14px;
   font-size: 13px;
+  color: #6b6382;
+}
+
+.banner.has-cover .banner-meta {
   color: rgba(255, 255, 255, 0.9);
 }
 
@@ -457,9 +497,16 @@ onMounted(load)
 
 .banner-tag {
   font-size: 12px;
-  background: rgba(255, 255, 255, 0.16);
-  padding: 2px 10px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #6b5fc7;
+  padding: 3px 11px;
   border-radius: 999px;
+  font-weight: 600;
+}
+
+.banner.has-cover .banner-tag {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
 }
 
 .layout {
@@ -485,8 +532,9 @@ onMounted(load)
 }
 
 .sec-title {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
   margin-bottom: 12px;
 }
 
@@ -497,20 +545,20 @@ onMounted(load)
 }
 
 .text-block.notice {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 12px;
+  background: var(--butter-soft);
+  border: 1px solid var(--butter);
+  border-radius: 16px;
   padding: 12px 14px;
-  color: #92400e;
+  color: #8a6420;
   font-size: 13px;
 }
 
 .session {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px;
+  border: 1px solid #f0ebf8;
+  border-radius: 22px;
+  padding: 18px;
   margin-top: 14px;
-  background: #fcfcfe;
+  background: #fdfbff;
 }
 
 .session-head {
@@ -518,15 +566,15 @@ onMounted(load)
   align-items: center;
   gap: 14px;
   padding-bottom: 12px;
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px dashed #e7e1f2;
 }
 
 .date-badge {
-  width: 54px;
-  height: 54px;
-  border-radius: 14px;
-  background: var(--brand-soft);
-  color: var(--brand-dark);
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #efe9ff, #fff1e6);
+  color: #6b5fc7;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -546,6 +594,7 @@ onMounted(load)
 .session-time {
   font-weight: 700;
   font-size: 15px;
+  color: var(--ink);
 }
 
 .ticket-list {
@@ -558,7 +607,7 @@ onMounted(load)
   align-items: center;
   gap: 14px;
   padding: 14px 4px 12px;
-  border-bottom: 1px solid #f1f2f6;
+  border-bottom: 1px solid #f4f0fa;
 }
 
 .ticket-row:last-child {
@@ -568,12 +617,13 @@ onMounted(load)
 
 .ticket-name {
   font-size: 15px;
+  color: var(--ink);
 }
 
 .mini-bar {
-  height: 5px;
+  height: 7px;
   border-radius: 999px;
-  background: #eef0f5;
+  background: #f1edf9;
   overflow: hidden;
   margin-top: 8px;
   max-width: 280px;
@@ -582,12 +632,12 @@ onMounted(load)
 .mini-bar i {
   display: block;
   height: 100%;
-  background: #10b981;
+  background: linear-gradient(90deg, #b8a9f0, #7b6cd9);
   border-radius: 999px;
 }
 
 .mini-bar i.low {
-  background: #f59e0b;
+  background: linear-gradient(90deg, #ffd9a8, #e0a43b);
 }
 
 .ticket-right {
@@ -601,18 +651,19 @@ onMounted(load)
 .ticket-price {
   font-size: 19px;
   font-weight: 800;
-  color: #b45309;
+  color: #c28a2b;
   line-height: 1.1;
 }
 
 .ticket-price.free {
-  color: #059669;
+  color: #2e9c74;
   font-size: 16px;
 }
 
 .side-title {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 800;
+  color: var(--ink);
   margin-bottom: 12px;
 }
 
@@ -627,6 +678,7 @@ onMounted(load)
 .steps li b {
   display: block;
   font-size: 13px;
+  color: var(--ink);
 }
 
 .steps li span {
@@ -642,19 +694,19 @@ onMounted(load)
 }
 
 .ai-card {
-  background: linear-gradient(135deg, #eef2ff, #faf5ff);
-  border: 1px solid #e0e7ff;
+  background: linear-gradient(135deg, #f3eeff, #fff4ec);
+  border: 1px solid rgba(123, 108, 217, 0.12);
 }
 
 .ai-ico {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #4f46e5, #a855f7);
-  color: #fff;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffc9b8, #d9cff7);
+  color: #4a3c6b;
   display: grid;
   place-items: center;
-  font-size: 18px;
+  font-size: 19px;
   flex-shrink: 0;
 }
 
@@ -668,8 +720,8 @@ onMounted(load)
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: #ecfdf5;
-  color: #059669;
+  background: #e4f7ee;
+  color: #2e9c74;
   display: grid;
   place-items: center;
   font-size: 28px;
@@ -678,13 +730,14 @@ onMounted(load)
 }
 
 .success-ring.amber {
-  background: #fffbeb;
-  color: #d97706;
+  background: #fff3d9;
+  color: #c28a2b;
 }
 
 .success-title {
   font-size: 18px;
   font-weight: 800;
+  color: var(--ink);
 }
 
 .success-sub {
@@ -693,37 +746,41 @@ onMounted(load)
   font-size: 13px;
 }
 
+/* 轻微票根暗示：二维码区用虚线边框 + 淡紫底，不做齿孔 */
 .qr-box {
   width: 196px;
   height: 196px;
   margin: 16px auto 8px;
-  padding: 8px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(17, 24, 39, 0.08);
+  padding: 10px;
+  border-radius: 22px;
+  border: 1.5px dashed rgba(123, 108, 217, 0.35);
+  background: linear-gradient(180deg, #fbf9ff, #fff8f3);
+  box-shadow: inset 0 0 0 6px #ffffff, 0 10px 24px rgba(123, 108, 217, 0.12);
 }
 
 .qr-box img {
   width: 100%;
   height: 100%;
   display: block;
+  border-radius: 12px;
 }
 
 .ticket-no {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   font-size: 15px;
   color: var(--ink);
+  padding-top: 6px;
 }
 
 .note-box {
   margin-top: 14px;
   text-align: left;
-  background: #f8f9fc;
-  border-radius: 12px;
-  padding: 12px 14px;
+  background: #faf7ff;
+  border: 1px dashed rgba(123, 108, 217, 0.28);
+  border-radius: 16px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -735,13 +792,14 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: #f8f9fc;
-  border-radius: 14px;
+  background: #faf7ff;
+  border: 1px dashed rgba(123, 108, 217, 0.24);
+  border-radius: 18px;
   padding: 16px 18px;
 }
 
 .order-box .amount {
-  color: #d97706;
+  color: #c28a2b;
   font-size: 20px;
 }
 
@@ -756,7 +814,7 @@ onMounted(load)
 
 .waitlist-pos b {
   font-size: 26px;
-  color: #d97706;
+  color: #c28a2b;
   margin: 0 2px;
 }
 

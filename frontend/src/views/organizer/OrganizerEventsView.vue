@@ -163,21 +163,22 @@ onMounted(load)
 }
 
 .ev-card {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 18px;
-  background: #fff;
+  border: 1px solid rgba(123, 108, 217, 0.1);
+  border-radius: 24px;
+  padding: 20px;
+  background: var(--card);
+  box-shadow: var(--shadow);
   cursor: pointer;
-  transition: all 0.18s;
+  transition: all 0.2s;
   display: flex;
   flex-direction: column;
   gap: 9px;
 }
 
 .ev-card:hover {
-  border-color: #c7d2fe;
-  box-shadow: 0 10px 26px rgba(79, 70, 229, 0.1);
-  transform: translateY(-2px);
+  border-color: rgba(123, 108, 217, 0.34);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-3px);
 }
 
 .ev-top {
@@ -188,7 +189,7 @@ onMounted(load)
 
 .ev-id {
   font-size: 12px;
-  color: #9ca3af;
+  color: #a79fb8;
   font-family: Consolas, monospace;
 }
 
@@ -199,10 +200,10 @@ onMounted(load)
 }
 
 .reject-box {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
-  border-radius: 10px;
+  background: #fff1f1;
+  border: 1px solid #f4cdd0;
+  color: #b84a52;
+  border-radius: 14px;
   padding: 7px 11px;
   font-size: 12px;
   line-height: 1.6;
@@ -233,7 +234,7 @@ onMounted(load)
   flex-wrap: wrap;
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid #f1f2f6;
+  border-top: 1px dashed var(--line);
 }
 
 .ev-foot .el-button {

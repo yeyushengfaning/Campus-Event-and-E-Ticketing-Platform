@@ -20,7 +20,7 @@
           {{ tab === 'unread' ? '没有未读消息' : '暂时还没有消息' }}
         </div>
         <div v-for="n in items" :key="n.id" class="msg" :class="{ unread: !n.read }" @click="read(n)">
-          <div class="msg-icon" :style="{ background: (NOTIFY_TYPE[n.type]?.color || '#6b7280') + '16', color: NOTIFY_TYPE[n.type]?.color || '#6b7280' }">
+          <div class="msg-icon" :style="{ background: (NOTIFY_TYPE[n.type]?.color || '#8a819e') + '16', color: NOTIFY_TYPE[n.type]?.color || '#8a819e' }">
             {{ NOTIFY_TYPE[n.type]?.icon || '🔔' }}
           </div>
           <div class="grow">
@@ -117,11 +117,11 @@ onMounted(load)
 .msg {
   display: flex;
   gap: 14px;
-  padding: 16px 12px;
-  border-radius: 14px;
+  padding: 16px 14px;
+  border-radius: 18px;
   cursor: pointer;
-  transition: background 0.15s;
-  border-bottom: 1px solid #f1f2f6;
+  transition: background 0.15s, transform 0.15s;
+  border-bottom: 1px solid #f4f0fa;
 }
 
 .msg:last-child {
@@ -129,21 +129,22 @@ onMounted(load)
 }
 
 .msg:hover {
-  background: #f8f9fc;
+  background: #faf8ff;
 }
 
 .msg.unread {
-  background: #f6f7ff;
+  background: var(--brand-soft);
 }
 
 .msg-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
   font-size: 19px;
   flex-shrink: 0;
+  box-shadow: 0 6px 14px rgba(123, 108, 217, 0.12);
 }
 
 .msg-title {

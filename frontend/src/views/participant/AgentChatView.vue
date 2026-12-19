@@ -192,8 +192,8 @@
         <div class="result-title">{{ order.eventTitle }}</div>
         <div class="soft tiny" style="margin-bottom: 14px">{{ order.ticketTypeName }} · {{ order.timeText }}</div>
         <div class="row-between" style="margin-bottom: 8px"><span class="soft">订单号</span><b class="mono">{{ order.orderNo }}</b></div>
-        <div class="row-between" style="margin-bottom: 8px"><span class="soft">应付金额</span><b style="color: #d97706; font-size: 20px">{{ money(order.amount) }}</b></div>
-        <div class="row-between"><span class="soft">支付截止</span><b style="color: #d97706">{{ fmtTime(order.expireAt) }}</b></div>
+        <div class="row-between" style="margin-bottom: 8px"><span class="soft">应付金额</span><b style="color: #d97757; font-size: 20px">{{ money(order.amount) }}</b></div>
+        <div class="row-between"><span class="soft">支付截止</span><b style="color: #c28a2b">{{ fmtTime(order.expireAt) }}</b></div>
         <div class="soft tiny" style="margin-top: 14px">名额已暂时为你锁定，请前往「我的报名」在截止时间前完成模拟支付，超时将自动取消并释放名额。</div>
       </div>
       <template #footer>
@@ -570,32 +570,32 @@ onBeforeUnmount(() => {
   gap: 11px;
   padding: 13px 18px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #fbfbff, #fff);
+  background: linear-gradient(180deg, #fdfbff, #fff);
 }
 
 .conv-toggle {
   display: none;
   border: none;
-  background: #f3f4f6;
+  background: #f6f3fa;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 12px;
   cursor: pointer;
   color: var(--ink-2);
   flex-shrink: 0;
 }
 
 .bot-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #4f46e5, #a855f7);
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #9c90e6, #e08b7a);
   color: #fff;
   display: grid;
   place-items: center;
   font-size: 18px;
   flex-shrink: 0;
-  box-shadow: 0 6px 14px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 8px 18px rgba(123, 108, 217, 0.28);
 }
 
 .bot-name {
@@ -613,8 +613,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 22px 22px 10px;
   background:
-    radial-gradient(700px 260px at 100% 0%, rgba(224, 231, 255, 0.55), transparent 70%),
-    #fbfbfd;
+    radial-gradient(640px 260px at 100% 0%, rgba(217, 207, 247, 0.4), transparent 70%),
+    radial-gradient(520px 240px at 0% 100%, rgba(255, 201, 184, 0.24), transparent 70%),
+    #fdfbff;
 }
 
 .welcome {
@@ -624,16 +625,16 @@ onBeforeUnmount(() => {
 }
 
 .welcome-ico {
-  width: 58px;
-  height: 58px;
+  width: 60px;
+  height: 60px;
   margin: 0 auto 14px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #4f46e5, #a855f7);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #9c90e6, #e08b7a);
   color: #fff;
   display: grid;
   place-items: center;
   font-size: 27px;
-  box-shadow: 0 12px 26px rgba(124, 58, 237, 0.28);
+  box-shadow: 0 14px 28px rgba(123, 108, 217, 0.26);
 }
 
 .welcome h2 {
@@ -661,27 +662,30 @@ onBeforeUnmount(() => {
   gap: 10px;
   border: 1px solid var(--line);
   background: #fff;
-  padding: 12px 16px;
-  border-radius: 13px;
+  padding: 13px 17px;
+  border-radius: 16px;
   cursor: pointer;
   font-size: 13px;
   color: var(--ink-2);
   text-align: left;
   transition: all 0.16s;
+  box-shadow: 0 4px 14px rgba(123, 108, 217, 0.06);
 }
 
 .suggest-btn:hover {
-  border-color: #c4b5fd;
-  background: #faf5ff;
+  border-color: rgba(123, 108, 217, 0.45);
+  background: var(--brand-soft);
   color: var(--brand-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(123, 108, 217, 0.14);
 }
 
 .welcome-note {
   margin-top: 18px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
-  border-radius: 12px;
+  background: var(--butter-soft);
+  border: 1px solid #f7e3ad;
+  color: #8a6220;
+  border-radius: 16px;
   padding: 11px 14px;
   font-size: 12px;
   line-height: 1.75;
@@ -700,10 +704,10 @@ onBeforeUnmount(() => {
 }
 
 .msg-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #4f46e5, #a855f7);
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #9c90e6, #e08b7a);
   color: #fff;
   display: grid;
   place-items: center;
@@ -720,11 +724,11 @@ onBeforeUnmount(() => {
 }
 
 .msg-row.user .msg-bubble {
-  background: linear-gradient(135deg, #4f46e5, #6d5ce8);
+  background: linear-gradient(135deg, #8b7ce2, #7b6cd9);
   color: #fff;
-  padding: 10px 15px;
-  border-radius: 16px 16px 4px 16px;
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.22);
+  padding: 10px 16px;
+  border-radius: 20px 20px 6px 20px;
+  box-shadow: 0 8px 18px rgba(123, 108, 217, 0.24);
 }
 
 .user-text {
@@ -734,17 +738,17 @@ onBeforeUnmount(() => {
 .msg-row.assistant .msg-bubble {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 16px 16px 16px 4px;
-  padding: 11px 15px;
-  box-shadow: 0 4px 14px rgba(17, 24, 39, 0.04);
+  border-radius: 20px 20px 20px 6px;
+  padding: 12px 16px;
+  box-shadow: 0 6px 16px rgba(123, 108, 217, 0.08);
   flex: 1;
   min-width: 0;
 }
 
 .msg-bubble.error {
-  border-color: #fecaca !important;
-  background: #fef2f2 !important;
-  color: #b91c1c;
+  border-color: #f4cdd0 !important;
+  background: #fff1f1 !important;
+  color: #b84a52;
 }
 
 .md :deep(p) {
@@ -774,18 +778,19 @@ onBeforeUnmount(() => {
 }
 
 .md :deep(code) {
-  background: #f3f4f6;
-  border-radius: 5px;
-  padding: 1px 5px;
+  background: #f5f1fb;
+  border-radius: 6px;
+  padding: 1px 6px;
   font-size: 12.5px;
   font-family: Consolas, monospace;
+  color: #5f51bd;
 }
 
 .md :deep(pre) {
-  background: #1e1b4b;
-  color: #e0e7ff;
-  border-radius: 10px;
-  padding: 10px 12px;
+  background: #3d3550;
+  color: #f1edff;
+  border-radius: 14px;
+  padding: 11px 13px;
   overflow-x: auto;
   margin: 8px 0;
 }
@@ -811,16 +816,16 @@ onBeforeUnmount(() => {
 }
 
 .md :deep(th) {
-  background: #f8f9fc;
+  background: #faf7ff;
 }
 
 .md :deep(blockquote) {
   margin: 6px 0;
-  padding: 4px 10px;
-  border-left: 3px solid #c7d2fe;
+  padding: 5px 11px;
+  border-left: 3px solid #b7adee;
   color: var(--muted);
-  background: #f8f9fc;
-  border-radius: 4px;
+  background: #faf8ff;
+  border-radius: 8px;
 }
 
 .md :deep(a) {
@@ -843,10 +848,10 @@ onBeforeUnmount(() => {
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
-  color: #4338ca;
-  background: #eef2ff;
+  color: #5f51bd;
+  background: var(--brand-soft);
   border-radius: 999px;
-  padding: 2px 9px;
+  padding: 2px 10px;
 }
 
 .typing {
@@ -859,7 +864,7 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #a5b4fc;
+  background: #b7adee;
   animation: blink 1.2s infinite ease-in-out;
 }
 
@@ -893,9 +898,9 @@ onBeforeUnmount(() => {
 }
 
 .pending-dock {
-  border-top: 1px solid #fde68a;
-  background: linear-gradient(180deg, #fffdf5, #fffbeb);
-  padding: 10px 16px;
+  border-top: 1px solid #f7e3ad;
+  background: linear-gradient(180deg, #fffdf8, var(--butter-soft));
+  padding: 12px 16px;
   max-height: 230px;
   overflow-y: auto;
   flex-shrink: 0;
@@ -913,11 +918,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   background: #fff;
-  border: 1px solid #fde68a;
-  border-radius: 13px;
-  padding: 11px 14px;
+  border: 1px solid #f7e3ad;
+  border-radius: 18px;
+  padding: 12px 15px;
   margin-bottom: 8px;
-  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.07);
+  box-shadow: 0 6px 16px rgba(194, 138, 43, 0.08);
 }
 
 .pending-card:last-child {
@@ -955,16 +960,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   gap: 9px;
-  background: #f6f7fb;
+  background: #faf7fd;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 8px 10px 8px 14px;
+  border-radius: 20px;
+  padding: 8px 10px 8px 16px;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
 
 .composer-box:focus-within {
-  border-color: #a5b4fc;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+  border-color: rgba(123, 108, 217, 0.5);
+  box-shadow: 0 0 0 4px rgba(123, 108, 217, 0.12);
   background: #fff;
 }
 
@@ -978,27 +983,30 @@ onBeforeUnmount(() => {
 }
 
 .send-btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border: none;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  background: linear-gradient(135deg, #8b7ce2, #6d5fd0);
   color: #fff;
   flex-shrink: 0;
+  box-shadow: 0 8px 16px rgba(123, 108, 217, 0.26);
 }
 
 .send-btn:disabled {
-  background: #c7d2fe;
+  background: #d3ccf0;
   color: #fff;
+  box-shadow: none;
 }
 
 .send-btn.stop {
-  background: #111827;
+  background: #4a4260;
+  box-shadow: none;
 }
 
 .stop-ico {
   width: 11px;
   height: 11px;
-  border-radius: 2px;
+  border-radius: 3px;
   background: #fff;
   display: block;
 }
@@ -1006,7 +1014,7 @@ onBeforeUnmount(() => {
 .composer-tip {
   text-align: center;
   font-size: 11px;
-  color: #9ca3af;
+  color: #a79fb8;
   margin-top: 7px;
 }
 
@@ -1016,11 +1024,11 @@ onBeforeUnmount(() => {
 }
 
 .success-ring {
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  background: #ecfdf5;
-  color: #059669;
+  background: var(--mint-soft);
+  color: var(--ok);
   display: grid;
   place-items: center;
   font-size: 26px;
@@ -1037,27 +1045,36 @@ onBeforeUnmount(() => {
   width: 190px;
   height: 190px;
   margin: 14px auto 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: 0 8px 20px rgba(17, 24, 39, 0.08);
+  padding: 9px;
+  border: 1px dashed rgba(123, 108, 217, 0.4);
+  border-radius: 20px;
+  background: var(--brand-soft);
+  box-shadow: 0 10px 22px rgba(123, 108, 217, 0.12);
 }
 
 .qr-box img {
   width: 100%;
   height: 100%;
   display: block;
+  border-radius: 12px;
+  background: #fff;
 }
 
 .ticket-no {
   font-family: Consolas, monospace;
   font-weight: 700;
   letter-spacing: 0.08em;
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
 }
 
 .order-result {
-  background: #f8f9fc;
-  border-radius: 14px;
+  background: #fbf9fe;
+  border: 1px dashed rgba(123, 108, 217, 0.24);
+  border-radius: 18px;
   padding: 16px 18px;
 }
 

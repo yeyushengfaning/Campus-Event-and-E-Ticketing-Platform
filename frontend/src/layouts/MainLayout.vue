@@ -158,26 +158,27 @@ onBeforeUnmount(() => {
 /* ---------------- 顶部导航 ---------------- */
 .shell.is-backend {
   flex-direction: row;
-  background: var(--bg);
+  background: transparent;
 }
 
 .topnav {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(229, 231, 235, 0.9);
+  background: rgba(251, 247, 242, 0.82);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(123, 108, 217, 0.08);
+  box-shadow: 0 6px 24px rgba(123, 108, 217, 0.06);
 }
 
 .topnav-inner {
   max-width: 1240px;
   margin: 0 auto;
-  height: 66px;
+  height: 70px;
   padding: 0 24px;
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: 22px;
 }
 
 .brand {
@@ -188,16 +189,16 @@ onBeforeUnmount(() => {
 }
 
 .brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, #4f46e5, #8b5cf6);
-  color: #fff;
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffc9b8, #d9cff7);
+  color: #4a3c6b;
   display: grid;
   place-items: center;
   font-weight: 800;
   font-size: 19px;
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 8px 18px rgba(123, 108, 217, 0.22);
 }
 
 .brand-text {
@@ -219,8 +220,13 @@ onBeforeUnmount(() => {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(123, 108, 217, 0.08);
+  box-shadow: 0 6px 18px rgba(123, 108, 217, 0.08);
+  flex: 0 1 auto;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -234,9 +240,9 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  color: var(--ink-2);
+  padding: 8px 16px;
+  border-radius: 999px;
+  color: var(--muted);
   font-weight: 600;
   font-size: 14px;
   white-space: nowrap;
@@ -244,13 +250,14 @@ onBeforeUnmount(() => {
 }
 
 .nav-link:hover {
-  background: #f3f4f6;
-  color: var(--ink);
+  background: #f4f0ff;
+  color: var(--brand);
 }
 
 .nav-link.active {
-  background: var(--brand-soft);
-  color: var(--brand-dark);
+  background: #ffffff;
+  color: var(--brand);
+  box-shadow: 0 6px 14px rgba(123, 108, 217, 0.16);
 }
 
 .top-right {
@@ -258,11 +265,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .content {
   flex: 1;
-  min-height: calc(100vh - 66px);
+  min-height: calc(100vh - 70px);
 }
 
 /* ---------------- 后台侧边栏 ---------------- */
@@ -272,11 +280,13 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   height: 100vh;
-  background: linear-gradient(180deg, #1e1b4b 0%, #191733 55%, #14132a 100%);
-  color: #e5e7eb;
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(16px);
+  border-right: 1px solid rgba(123, 108, 217, 0.09);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
-  padding: 22px 14px 16px;
+  padding: 24px 14px 18px;
 }
 
 .brand-side {
@@ -284,11 +294,11 @@ onBeforeUnmount(() => {
 }
 
 .brand-side .brand-text b {
-  color: #fff;
+  color: var(--ink);
 }
 
 .brand-side .brand-text small {
-  color: #a5b4fc;
+  color: var(--brand);
 }
 
 .side-user {
@@ -296,17 +306,18 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   padding: 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f3eeff, #fff3ec);
+  border: 1px solid rgba(123, 108, 217, 0.08);
   margin-bottom: 18px;
 }
 
 .side-avatar {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #818cf8, #a78bfa);
-  color: #1e1b4b;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffc9b8, #d9cff7);
+  color: #4a3c6b;
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -317,7 +328,7 @@ onBeforeUnmount(() => {
 .side-name {
   font-weight: 700;
   font-size: 14px;
-  color: #fff;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -325,7 +336,8 @@ onBeforeUnmount(() => {
 
 .side-role {
   font-size: 12px;
-  color: #a5b4fc;
+  color: var(--brand);
+  font-weight: 600;
 }
 
 .side-nav {
@@ -339,33 +351,34 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 13px;
-  border-radius: 11px;
-  color: #c7d2fe;
+  padding: 11px 14px;
+  border-radius: 14px;
+  color: #7a7191;
   font-weight: 600;
   font-size: 14px;
   transition: all 0.18s;
 }
 
 .side-link:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: #f5f2ff;
+  color: var(--brand);
 }
 
 .side-link.active {
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  color: #fff;
-  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+  background: linear-gradient(135deg, #efe9ff, #fff1e6);
+  color: #6b5fc7;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(123, 108, 217, 0.14);
 }
 
 .side-foot {
   padding: 12px 8px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(123, 108, 217, 0.1);
 }
 
 .side-tip {
   font-size: 11px;
-  color: #818cf8;
+  color: #a69fbc;
   line-height: 1.6;
 }
 
@@ -377,21 +390,22 @@ onBeforeUnmount(() => {
 }
 
 .backend-top {
-  height: 64px;
+  height: 68px;
   padding: 0 28px;
   display: flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--line);
+  background: rgba(251, 247, 242, 0.78);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(123, 108, 217, 0.08);
   position: sticky;
   top: 0;
   z-index: 40;
 }
 
 .backend-title {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
 }
 
 .backend-content {

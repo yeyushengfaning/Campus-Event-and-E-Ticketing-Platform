@@ -110,7 +110,7 @@
                   <span><span class="chip" :class="t.kind === 'PAID' ? 'amber' : 'green'">{{ t.kind === 'PAID' ? '付费票' : '免费票' }}</span></span>
                   <span class="tt-price" :class="{ free: Number(t.price) === 0 }">{{ money(t.price) }}</span>
                   <span>
-                    <b :style="{ color: t.remainingQuota > 0 ? '#059669' : '#dc2626' }">{{ t.remainingQuota }}</b>
+                    <b :style="{ color: t.remainingQuota > 0 ? '#2e9c74' : '#d9636b' }">{{ t.remainingQuota }}</b>
                     <span class="soft"> / {{ t.totalQuota }}</span>
                   </span>
                   <span>{{ t.maxPerUser }} 张</span>
@@ -205,27 +205,27 @@
               <div class="stat-grid">
                 <div class="stat-card">
                   <div class="stat-label">已确认报名</div>
-                  <div class="stat-num" style="color: #4f46e5">{{ stats.confirmedCount }}</div>
+                  <div class="stat-num" style="color: #7b6cd9">{{ stats.confirmedCount }}</div>
                   <div class="stat-sub">当前有效报名人数</div>
                 </div>
                 <div class="stat-card">
                   <div class="stat-label">已核验入场</div>
-                  <div class="stat-num" style="color: #059669">{{ stats.checkedInCount }}</div>
+                  <div class="stat-num" style="color: #2e9c74">{{ stats.checkedInCount }}</div>
                   <div class="stat-sub">现场扫码 / 票号核验成功</div>
                 </div>
                 <div class="stat-card">
                   <div class="stat-label">到场率</div>
-                  <div class="stat-num" style="color: #d97706">{{ pct(stats.attendanceRate) }}</div>
+                  <div class="stat-num" style="color: #c28a2b">{{ pct(stats.attendanceRate) }}</div>
                   <div class="stat-sub">核验数 / 已确认报名数</div>
                 </div>
                 <div class="stat-card">
                   <div class="stat-label">候补人数</div>
-                  <div class="stat-num" style="color: #2563eb">{{ stats.waitlistCount }}</div>
+                  <div class="stat-num" style="color: #5b8fc9">{{ stats.waitlistCount }}</div>
                   <div class="stat-sub">正在候补队列中的同学</div>
                 </div>
                 <div class="stat-card">
                   <div class="stat-label">总名额 / 剩余</div>
-                  <div class="stat-num" style="color: #111827">{{ stats.totalQuota }} <small style="font-size: 15px; color: #6b7280">/ {{ stats.remainingQuota }}</small></div>
+                  <div class="stat-num" style="color: #3d3550">{{ stats.totalQuota }} <small style="font-size: 15px; color: #8a819e">/ {{ stats.remainingQuota }}</small></div>
                   <div class="stat-sub">全部票种名额汇总</div>
                 </div>
               </div>
@@ -284,7 +284,7 @@
               <el-table-column label="原名额" width="80" align="center" prop="oldTotalQuota" />
               <el-table-column label="新名额" width="80" align="center">
                 <template #default="{ row }">
-                  <b :style="{ color: row.newTotalQuota > row.oldTotalQuota ? '#059669' : '#dc2626' }">{{ row.newTotalQuota }}</b>
+                  <b :style="{ color: row.newTotalQuota > row.oldTotalQuota ? '#2e9c74' : '#d9636b' }">{{ row.newTotalQuota }}</b>
                 </template>
               </el-table-column>
               <el-table-column label="差额" width="80" align="center">
@@ -806,11 +806,12 @@ onMounted(async () => {
 
 /* 场次 */
 .sess-card {
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid rgba(123, 108, 217, 0.1);
+  border-radius: 22px;
   margin-bottom: 14px;
-  background: #fcfcfe;
+  background: #fdfbff;
   overflow: hidden;
+  box-shadow: 0 6px 18px rgba(123, 108, 217, 0.06);
 }
 
 .sess-head {
@@ -819,14 +820,14 @@ onMounted(async () => {
   padding: 16px;
   align-items: center;
   flex-wrap: wrap;
-  border-bottom: 1px solid #eef0f5;
+  border-bottom: 1px solid #f4f0fa;
 }
 
 .date-badge {
-  width: 62px;
-  height: 58px;
-  border-radius: 14px;
-  background: var(--brand-soft);
+  width: 64px;
+  height: 60px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--brand-soft), #f7efff);
   color: var(--brand-dark);
   display: flex;
   flex-direction: column;
@@ -875,7 +876,7 @@ onMounted(async () => {
   gap: 10px;
   align-items: center;
   padding: 10px 4px;
-  border-bottom: 1px solid #f1f2f6;
+  border-bottom: 1px solid #f4f0fa;
   font-size: 13px;
 }
 
@@ -896,11 +897,11 @@ onMounted(async () => {
 
 .tt-price {
   font-weight: 700;
-  color: #b45309;
+  color: #d97757;
 }
 
 .tt-price.free {
-  color: #059669;
+  color: var(--ok);
 }
 
 .tt-ops .el-button {
@@ -917,16 +918,17 @@ onMounted(async () => {
 }
 
 .stat-card {
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid rgba(123, 108, 217, 0.1);
+  border-radius: 20px;
   padding: 16px 18px;
-  background: linear-gradient(180deg, #fff, #fafbff);
+  background: linear-gradient(180deg, #fff, #fbf9ff);
+  box-shadow: 0 6px 16px rgba(123, 108, 217, 0.07);
 }
 
 .stat-label {
   font-size: 12px;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .stat-num {
@@ -938,7 +940,7 @@ onMounted(async () => {
 
 .stat-sub {
   font-size: 11px;
-  color: #9ca3af;
+  color: #a79fb8;
 }
 
 .stat-sec {

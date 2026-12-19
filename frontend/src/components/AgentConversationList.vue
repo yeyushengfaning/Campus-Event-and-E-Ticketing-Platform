@@ -45,10 +45,11 @@ defineEmits<{ (e: 'create'): void; (e: 'select', id: number): void; (e: 'remove'
 
 .new-btn {
   width: 100%;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #8b7ce2, #6d5fd0);
   border: none;
   font-weight: 700;
+  box-shadow: 0 8px 18px rgba(123, 108, 217, 0.24);
 }
 
 .conv-scroll {
@@ -72,14 +73,14 @@ defineEmits<{ (e: 'create'): void; (e: 'select', id: number): void; (e: 'remove'
   align-items: center;
   gap: 9px;
   padding: 10px;
-  border-radius: 12px;
+  border-radius: 16px;
   cursor: pointer;
   position: relative;
   transition: background 0.15s;
 }
 
 .conv-item:hover {
-  background: #f3f4f6;
+  background: #faf8ff;
 }
 
 .conv-item.active {
@@ -87,9 +88,9 @@ defineEmits<{ (e: 'create'): void; (e: 'select', id: number): void; (e: 'remove'
 }
 
 .conv-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
   background: #fff;
   border: 1px solid var(--line);
   display: grid;
@@ -121,10 +122,10 @@ defineEmits<{ (e: 'create'): void; (e: 'select', id: number): void; (e: 'remove'
 .del-btn {
   border: none;
   background: transparent;
-  color: #9ca3af;
+  color: #a79fb8;
   cursor: pointer;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: 10px;
   opacity: 0;
   transition: all 0.15s;
   flex-shrink: 0;
@@ -135,7 +136,7 @@ defineEmits<{ (e: 'create'): void; (e: 'select', id: number): void; (e: 'remove'
 }
 
 .del-btn:hover {
-  background: #fee2e2;
-  color: #dc2626;
+  background: #ffe9ea;
+  color: #c95d66;
 }
 </style>

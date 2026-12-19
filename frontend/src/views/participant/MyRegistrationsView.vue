@@ -48,7 +48,7 @@
             <div v-if="r.status === 'PENDING_PAYMENT'" class="state-box warn">
               <span>订单号 <b class="mono">{{ r.orderNo }}</b> · 应付 <b>{{ money(r.orderAmount) }}</b></span>
               <span v-if="!isExpired(r)">请在 <b>{{ fmtTime(r.orderExpireAt) }}</b> 前完成支付，超时自动取消</span>
-              <span v-else style="color: #dc2626">订单已超时，将很快自动取消并释放名额</span>
+              <span v-else style="color: #c95d66">订单已超时，将很快自动取消并释放名额</span>
             </div>
             <div v-else-if="r.status === 'CONFIRMED'" class="state-box ok">
               <span>票号 <b class="mono">{{ r.ticketNo }}</b></span>
@@ -128,7 +128,7 @@
         <div class="row-between" style="margin-bottom: 8px"><span class="soft">活动</span><b>{{ pay.eventTitle }}</b></div>
         <div class="row-between" style="margin-bottom: 8px"><span class="soft">票种</span><b>{{ pay.ticketTypeName }}</b></div>
         <div class="row-between" style="margin-bottom: 8px"><span class="soft">订单号</span><b class="mono">{{ pay.orderNo }}</b></div>
-        <div class="row-between"><span class="soft">支付截止</span><b style="color: #d97706">{{ fmtTime(pay.orderExpireAt) }}</b></div>
+        <div class="row-between"><span class="soft">支付截止</span><b style="color: #c28a2b">{{ fmtTime(pay.orderExpireAt) }}</b></div>
       </div>
       <template #footer>
         <el-button @click="pay.visible = false">稍后支付</el-button>
@@ -371,35 +371,45 @@ onMounted(load)
 }
 
 .stab:hover {
-  border-color: #c7d2fe;
+  border-color: rgba(123, 108, 217, 0.45);
   color: var(--brand);
+  background: var(--brand-soft);
 }
 
 .stab.active {
   background: var(--brand);
   border-color: var(--brand);
   color: #fff;
+  box-shadow: 0 6px 14px rgba(123, 108, 217, 0.26);
 }
 
 .reg-card {
   display: flex;
   gap: 16px;
-  padding: 18px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: #fff;
+  padding: 20px;
+  border-radius: 24px;
+  border: 1px solid rgba(123, 108, 217, 0.08);
+  background: var(--card);
+  box-shadow: var(--shadow);
   margin-bottom: 14px;
-  transition: box-shadow 0.18s, border-color 0.18s;
+  transition: box-shadow 0.18s, border-color 0.18s, transform 0.18s;
   align-items: flex-start;
 }
 
 .reg-card:hover {
-  border-color: #c7d2fe;
-  box-shadow: 0 8px 22px rgba(79, 70, 229, 0.08);
+  border-color: rgba(123, 108, 217, 0.3);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-2px);
 }
 
 .reg-card.muted {
-  background: #fafafb;
+  background: #fbf9fe;
+  box-shadow: none;
+}
+
+.reg-card.muted:hover {
+  transform: none;
+  box-shadow: var(--shadow);
 }
 
 .reg-card.muted .reg-title,
@@ -408,10 +418,10 @@ onMounted(load)
 }
 
 .reg-date {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  background: var(--brand-soft);
+  width: 66px;
+  height: 66px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, var(--brand-soft), #f7efff);
   color: var(--brand-dark);
   display: flex;
   flex-direction: column;
@@ -435,8 +445,11 @@ onMounted(load)
 
 .reg-no {
   font-size: 11px;
-  color: #9ca3af;
+  color: #a79fb8;
   font-family: Consolas, monospace;
+  background: #f8f5fd;
+  padding: 2px 8px;
+  border-radius: 999px;
 }
 
 .reg-title {
@@ -471,8 +484,8 @@ onMounted(load)
 
 .state-box {
   margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  padding: 9px 13px;
+  border-radius: 14px;
   font-size: 12px;
   line-height: 1.7;
   display: flex;
@@ -481,23 +494,23 @@ onMounted(load)
 }
 
 .state-box.warn {
-  background: #fffbeb;
-  color: #92400e;
+  background: var(--butter-soft);
+  color: #9a6b1f;
 }
 
 .state-box.ok {
-  background: #ecfdf5;
-  color: #065f46;
+  background: var(--mint-soft);
+  color: #1f7a5b;
 }
 
 .state-box.info {
-  background: #eff6ff;
-  color: #1e40af;
+  background: var(--lilac-soft);
+  color: #5a4aae;
 }
 
 .state-box.plain {
-  background: #f3f4f6;
-  color: #4b5563;
+  background: #f6f3fa;
+  color: #6f6785;
 }
 
 .mono {
@@ -531,24 +544,26 @@ onMounted(load)
   width: 196px;
   height: 196px;
   margin: 14px auto 8px;
-  padding: 8px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(17, 24, 39, 0.08);
+  padding: 10px;
+  border-radius: 20px;
+  border: 1px dashed rgba(123, 108, 217, 0.4);
+  background: var(--brand-soft);
+  box-shadow: 0 10px 22px rgba(123, 108, 217, 0.12);
 }
 
 .qr-box img {
   width: 100%;
   height: 100%;
   display: block;
+  border-radius: 12px;
+  background: #fff;
 }
 
 .qr-missing {
   margin: 20px auto;
   padding: 26px 12px;
-  border-radius: 14px;
-  background: #f3f4f6;
+  border-radius: 18px;
+  background: #f6f3fa;
   color: var(--muted);
   max-width: 260px;
 }
@@ -557,13 +572,19 @@ onMounted(load)
   font-family: Consolas, monospace;
   font-weight: 700;
   letter-spacing: 0.08em;
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
 }
 
 .note-box {
   margin-top: 12px;
   text-align: left;
-  background: #f8f9fc;
-  border-radius: 12px;
+  background: #fbf9fe;
+  border: 1px dashed rgba(123, 108, 217, 0.24);
+  border-radius: 16px;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -573,15 +594,15 @@ onMounted(load)
 }
 
 .pay-box {
-  background: #f8f9fc;
-  border-radius: 14px;
+  background: #fbf9fe;
+  border-radius: 20px;
   padding: 18px;
 }
 
 .pay-amount {
   font-size: 30px;
   font-weight: 800;
-  color: #d97706;
+  color: #d97757;
   text-align: center;
   line-height: 1.2;
 }

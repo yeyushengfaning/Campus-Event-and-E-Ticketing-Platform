@@ -50,14 +50,14 @@ export const ROLE_HOME: Record<string, string> = {
 }
 
 export const NOTIFY_TYPE: Record<string, { label: string; icon: string; color: string }> = {
-  REGISTRATION_SUCCESS: { label: '报名成功', icon: '🎫', color: '#059669' },
-  REGISTRATION_CANCELLED: { label: '报名取消', icon: '↩️', color: '#6b7280' },
-  WAITLIST_JOINED: { label: '候补登记', icon: '⏳', color: '#2563eb' },
-  WAITLIST_AVAILABLE: { label: '候补名额释放', icon: '🔔', color: '#d97706' },
-  PAYMENT_SUCCESS: { label: '支付成功', icon: '💳', color: '#059669' },
-  REFUND_SUCCESS: { label: '退票成功', icon: '💰', color: '#059669' },
-  EVENT_CHANGED: { label: '活动变更', icon: '📣', color: '#7c3aed' },
-  EVENT_REMINDER: { label: '开场提醒', icon: '⏰', color: '#dc2626' }
+  REGISTRATION_SUCCESS: { label: '报名成功', icon: '🎫', color: '#2e9c74' },
+  REGISTRATION_CANCELLED: { label: '报名取消', icon: '↩️', color: '#8a819e' },
+  WAITLIST_JOINED: { label: '候补登记', icon: '⏳', color: '#5b8fc9' },
+  WAITLIST_AVAILABLE: { label: '候补名额释放', icon: '🔔', color: '#c28a2b' },
+  PAYMENT_SUCCESS: { label: '支付成功', icon: '💳', color: '#2e9c74' },
+  REFUND_SUCCESS: { label: '退票成功', icon: '💰', color: '#2e9c74' },
+  EVENT_CHANGED: { label: '活动变更', icon: '📣', color: '#7b6cd9' },
+  EVENT_REMINDER: { label: '开场提醒', icon: '⏰', color: '#d9636b' }
 }
 
 export function fmtTime(v?: string | null): string {
@@ -121,11 +121,11 @@ export function categoryEmoji(cat?: string | null): string {
 
 export function categoryColor(cat?: string | null): string {
   const map: Record<string, string> = {
-    讲座: 'linear-gradient(135deg,#4f46e5,#7c3aed)',
-    演出: 'linear-gradient(135deg,#db2777,#f97316)',
-    竞赛: 'linear-gradient(135deg,#0d9488,#2563eb)',
-    社团: 'linear-gradient(135deg,#d97706,#eab308)',
-    体育: 'linear-gradient(135deg,#0284c7,#06b6d4)'
+    讲座: 'linear-gradient(135deg,#9c90e6,#c9c0f5)',
+    演出: 'linear-gradient(135deg,#f0a996,#ffd6c8)',
+    竞赛: 'linear-gradient(135deg,#7fcbb0,#c8ebdc)',
+    社团: 'linear-gradient(135deg,#f0c268,#ffeab8)',
+    体育: 'linear-gradient(135deg,#8fbfe0,#cde6f6)'
   }
-  return (cat && map[cat]) || 'linear-gradient(135deg,#475569,#64748b)'
+  return (cat && map[cat]) || 'linear-gradient(135deg,#b3aac6,#d9d3e5)'
 }

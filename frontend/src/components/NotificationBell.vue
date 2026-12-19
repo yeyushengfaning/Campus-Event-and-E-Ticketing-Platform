@@ -19,7 +19,7 @@
       </div>
       <div v-else class="notify-list">
         <div v-for="n in notify.items" :key="n.id" class="notify-item" :class="{ unread: !n.read }" @click="open(n)">
-          <div class="notify-icon" :style="{ background: (NOTIFY_TYPE[n.type]?.color || '#6b7280') + '18', color: NOTIFY_TYPE[n.type]?.color || '#6b7280' }">
+          <div class="notify-icon" :style="{ background: (NOTIFY_TYPE[n.type]?.color || '#8a819e') + '18', color: NOTIFY_TYPE[n.type]?.color || '#8a819e' }">
             {{ NOTIFY_TYPE[n.type]?.icon || '🔔' }}
           </div>
           <div class="grow">
@@ -81,7 +81,7 @@ function goAll() {
 .bell-btn {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink-2);
@@ -92,7 +92,7 @@ function goAll() {
 }
 
 .bell-btn:hover {
-  background: #f3f4f6;
+  background: #f4f0ff;
   color: var(--brand);
 }
 
@@ -125,17 +125,17 @@ function goAll() {
 }
 
 .notify-item:hover {
-  background: #f8f9fc;
+  background: #faf8ff;
 }
 
 .notify-item.unread {
-  background: #f5f6ff;
+  background: #f5f1ff;
 }
 
 .notify-icon {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   font-size: 16px;
