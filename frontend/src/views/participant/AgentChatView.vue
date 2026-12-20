@@ -383,7 +383,8 @@ async function send(text?: string) {
   }
   input.value = ''
   messages.value.push({ id: uid('u'), role: 'user', content: msg })
-  const placeholder: UiMessage = { id: uid('a'), role: 'assistant', content: '', toolsUsed: [], streaming: true }
+  // 必须用 reactive 包一层：直接 push 普通对象后修改局部变量不会触发响应式更新，token 会攒到结束才一次性渲染
+  const placeholder = reactive<UiMessage>({ id: uid('a'), role: 'assistant', content: '', toolsUsed: [], streaming: true })
   messages.value.push(placeholder)
   streaming.value = true
   stickBottom = true
