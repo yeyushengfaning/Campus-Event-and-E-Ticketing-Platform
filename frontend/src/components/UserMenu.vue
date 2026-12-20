@@ -24,7 +24,7 @@
     </template>
   </el-dropdown>
 
-  <el-dialog v-model="visible" title="个人资料" width="480px" :close-on-click-modal="false">
+  <el-dialog v-model="visible" title="个人资料" width="480px" :close-on-click-modal="false" append-to-body>
     <div class="profile-top">
       <div class="avatar-wrap">
         <img v-if="auth.user?.avatarUrl" :src="auth.user.avatarUrl" class="avatar-big" alt="头像" />
