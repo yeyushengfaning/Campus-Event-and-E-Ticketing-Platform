@@ -153,14 +153,14 @@ export async function streamChat(
   const reader = res.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
-  const dispatch = (block: string) => {
+  const dispatch = (block: string): boolean => {
     let event = 'message'
     const dataLines: string[] = []
     for (const rawLine of block.split(/\r?\n/)) {
       if (rawLine.startsWith('event:')) event = rawLine.slice(6).trim()
       else if (rawLine.startsWith('data:')) dataLines.push(rawLine.slice(5).trimStart())
     }
-    if (!dataLines.length) return
+    if (!dataLines.length) return false
     const raw = dataLines.join('\n')
     let data: any
     try { data = JSON.parse(raw) } catch { data = raw }
@@ -168,7 +168,11 @@ export async function streamChat(
     else if (event === 'message') handlers.onMessage?.(data)
     else if (event === 'pendingAction') handlers.onPendingAction?.(data)
     else if (event === 'error') handlers.onError?.(data)
-    else if (event === 'done') handlers.onDone?.(data)
+    else if (event === 'done') {
+      handlers.onDone?.(data)
+      return true
+    }
+    return false
   }
   while (true) {
     const { value, done } = await reader.read()
@@ -179,7 +183,11 @@ export async function streamChat(
       const match = /\r?\n\r?\n/.exec(buffer.slice(idx))!
       const block = buffer.slice(0, idx)
       buffer = buffer.slice(idx + match[0].length)
-      if (block.trim()) dispatch(block)
+      // 收到 done 后主动取消底层流，不依赖服务端关闭连接（避免连接未正常 EOF 时一直挂起）
+      if (block.trim() && dispatch(block)) {
+        await reader.cancel().catch(() => {})
+        return
+      }
     }
   }
   buffer += decoder.decode()
