@@ -114,6 +114,23 @@ public class RegistrationService {
      *                      无余票（SOLD_OUT）、幂等键被他人占用（CONFLICT）
      */
     public RegisterResult register(Long userId, RegisterRequest req) {
+        try {
+            RegisterResult result = registerInternal(userId, req);
+            // 事务已提交（或幂等命中已返回）后再记录成功，避免事务回滚却误报成功
+            log.info("报名成功 userId={} sessionId={} ticketTypeId={} registrationId={} status={} orderNo={} msg={}",
+                    userId, req.sessionId(), req.ticketTypeId(), result.registrationId(), result.status(), result.orderNo(), result.message());
+            return result;
+        } catch (BizException e) {
+            log.warn("报名失败 userId={} sessionId={} ticketTypeId={} code={} msg={}",
+                    userId, req.sessionId(), req.ticketTypeId(), e.getErrorCode(), e.getMessage());
+            throw e;
+        }
+    }
+
+    /**
+     * 报名核心流程：幂等键检查、用户级 Redis 锁、规则校验、名额预扣与数据库事务。
+     */
+    private RegisterResult registerInternal(Long userId, RegisterRequest req) {
         // 幂等键标准化：空白视为未传
         String idemKey = normalize(req.idempotencyKey());
         // 无锁快路径：同一幂等键的重复提交直接返回已有报名，不再抢锁

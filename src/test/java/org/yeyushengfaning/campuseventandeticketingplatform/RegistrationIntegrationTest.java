@@ -512,8 +512,13 @@ class RegistrationIntegrationTest {
                 ready.countDown();
                 gate.await(10, TimeUnit.SECONDS);
                 try {
-                    return registrationService.register(uid, new RegisterRequest(5L, 6L, null));
+                    RegisterResult r = registrationService.register(uid, new RegisterRequest(5L, 6L, null));
+                    System.out.printf("[抢票成功] %s userId=%d registrationId=%d%n",
+                            Thread.currentThread().getName(), uid, r.registrationId());
+                    return r;
                 } catch (BizException e) {
+                    System.out.printf("[抢票失败] %s userId=%d code=%s msg=%s%n",
+                            Thread.currentThread().getName(), uid, e.getErrorCode(), e.getMessage());
                     return e;
                 }
             };
@@ -554,8 +559,13 @@ class RegistrationIntegrationTest {
                 ready.countDown();
                 gate.await(10, TimeUnit.SECONDS);
                 try {
-                    return registrationService.register(7L, new RegisterRequest(1L, 1L, key));
+                    RegisterResult r = registrationService.register(7L, new RegisterRequest(1L, 1L, key));
+                    System.out.printf("[幂等重放] %s userId=7 key=%s registrationId=%d%n",
+                            Thread.currentThread().getName(), key, r.registrationId());
+                    return r;
                 } catch (BizException e) {
+                    System.out.printf("[幂等重放失败] %s userId=7 key=%s code=%s msg=%s%n",
+                            Thread.currentThread().getName(), key, e.getErrorCode(), e.getMessage());
                     return e;
                 }
             }));
@@ -596,8 +606,13 @@ class RegistrationIntegrationTest {
                 ready.countDown();
                 gate.await(10, TimeUnit.SECONDS);
                 try {
-                    return registrationService.register(8L, new RegisterRequest(1L, 1L, key));
+                    RegisterResult r = registrationService.register(8L, new RegisterRequest(1L, 1L, key));
+                    System.out.printf("[同用户重复报名成功] %s userId=8 key=%s registrationId=%d%n",
+                            Thread.currentThread().getName(), key, r.registrationId());
+                    return r;
                 } catch (BizException e) {
+                    System.out.printf("[同用户重复报名被拒] %s userId=8 key=%s code=%s msg=%s%n",
+                            Thread.currentThread().getName(), key, e.getErrorCode(), e.getMessage());
                     return e;
                 }
             }));
